@@ -126,6 +126,7 @@ class SavedBuild:
     label: str
     state: dict
     probes: tuple = ()
+    parked: bool = False
 
 
 def recent(path):
@@ -143,8 +144,10 @@ def recent(path):
         if not isinstance(stamp, str) or not isinstance(label, str) or not label.isprintable():
             raise ValueError("Invalid build details.")
         contacts = data.pop("meter_tips", None) if isinstance(data, dict) else None
+        parked = data.pop("meter_parked", False) if isinstance(data, dict) else False
         state = _decode(data)
-        builds.append(SavedBuild(datetime.fromisoformat(stamp), label, state, saved_probes(contacts, state["pages"])))
+        probes = saved_probes(contacts, state["pages"])
+        builds.append(SavedBuild(datetime.fromisoformat(stamp), label, state, probes, len(probes) == 2 and parked is True))
     return builds
 
 
@@ -154,7 +157,7 @@ def same_build(a, b):
             and all(a[k] == b[k] for k in a if k not in ("page", "ink", "wire_shapes")))
 
 
-def remember(path, state, label, opening=None, *, probes=()):
+def remember(path, state, label, opening=None, *, probes=(), parked=False):
     """Commit the previous circuit before allowing a replacement to autosave."""
     try:
         builds = recent(path)
@@ -163,16 +166,20 @@ def remember(path, state, label, opening=None, *, probes=()):
         builds = []
     if opening is not None and not probes:
         # Opening an example after a relaunch should not drop a saved measurement.
-        probes = next((item.probes for item in builds if same_build(item.state, state)), ())
+        previous = next((item for item in builds if same_build(item.state, state)), None)
+        if previous is not None:
+            probes, parked = previous.probes, previous.parked
     builds = [item for item in builds if not same_build(item.state, state)]
     if opening:
         # Reopening the oldest item must not evict it before the next autosave succeeds.
         builds.sort(key=lambda item: not same_build(item.state, opening))
-    builds.insert(0, SavedBuild(datetime.now(), label, state, tuple(probes)))
+    builds.insert(0, SavedBuild(datetime.now(), label, state, tuple(probes), parked))
     rows = []
     for item in builds[:RECENT_LIMIT]:
         data = _encode(item.state)
         if item.probes:
             data["meter_tips"] = item.probes
+        if item.parked:
+            data["meter_parked"] = True
         rows.append((item.when.isoformat(timespec="seconds"), item.label, data))
     _write(path, rows)
