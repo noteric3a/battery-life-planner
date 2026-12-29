@@ -56,8 +56,8 @@ from battery_quest.island.island_art import (
     wrap,
 )
 from battery_quest.island.island_branches import (
-    EXPLORE, GAP_BUTTONS, BreakTest, branch_picture, draw_branches, draw_first_path, draw_pier_bypass, draw_pier_links,
-    first_path, last_series_gap, pier_links, pier_repair, resistor_across_rails,
+    EXPLORE, GAP_BUTTONS, BreakTest, BuoyBanks, branch_picture, draw_branches, draw_first_path, draw_pier_bypass,
+    draw_pier_links, first_path, last_series_gap, pier_links, pier_repair, resistor_across_rails,
 )
 from battery_quest.island.island_check import (
     draw_drawbridge_observations,
@@ -736,6 +736,12 @@ class Campaign(BoardEditor):
         """Detect the checked Optical Link attempt that has two resistor branches."""
         return bool(self.number == 2 and self.pier_checked and self.alert and self.indication
                     and self.branch_picture and self.branch_picture[1] is not None)
+
+    @property
+    def checked_buoy_banks(self):
+        """The last check marked two lit buoys that share both resistors."""
+        return bool(self.pier_checked and self.alert and self.indication and self.branch_picture
+                    and isinstance(self.branch_picture[0], BuoyBanks))
 
     @property
     def path_preview_label(self):
@@ -2360,9 +2366,10 @@ class Campaign(BoardEditor):
             point, at, _ = self.indication
             load = "lock" if self.number == 8 else "fog light"
             self.indication = (point, at, f"{board.address(target)}   •   The dotted wire feeds the {load}.")
-        elif target and self.checked_optical_parallel:
+        elif target and (self.checked_optical_parallel or self.checked_buoy_banks):
             point, at, _ = self.indication
-            advice = "Compare paths [B]. What stays lit if a resistor opens?"
+            action = "Compare paths" if self.number == 2 else "Try a break"
+            advice = f"{action} [B]. What stays lit if a resistor opens?"
             self.indication = (point, at, f"{board.address(target)}   •   {advice}")
         elif target and self.number == 40 and self.circuit.bare_leds and not self.circuit.short:
             point, at, _ = self.indication
