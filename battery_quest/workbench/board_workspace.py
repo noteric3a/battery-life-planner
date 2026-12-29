@@ -748,9 +748,18 @@ class BoardWorkspace:
                          or self.project(wire_controls.REMOVE_MARKED.center) is None)):
                 return  # Delete belongs to the visible repair, even while a drawer closes.
             if g is app.campaign and event.key == pg.K_h:
-                if self.drawer and (self.drawer != "tasks" or not self.task_visible(EXPLAIN)):
+                control = g.free_help_control()
+                if not control:
                     return
-                if not self.drawer and (self.last_drawer or not self.panels and self.project(EXPLAIN.center) is None):
+                if self.drawer and (self.drawer != "tasks" or not self.task_visible(control)):
+                    return
+                if not self.drawer and (self.last_drawer or not self.panels and self.project(control.center) is None):
+                    return
+                if self.drawer == "tasks" and control == g.trace_tick_button:
+                    if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                        self.toggle("tasks", c)
+                        self.contacts.clear(c)
+                        g.event(event)
                     return
             if self.menu_keys.key(self, app, g, event):
                 return
@@ -1441,7 +1450,7 @@ class BoardWorkspace:
             detail = "Open Parts to place the missing part." if g.installing else g.indication[2]
         elif not sandbox and g.missed_tick and g.can_inspect and not g.shown_hint:
             pin, value, goal = g.missed_tick.first_difference(g.level.outputs)
-            detail = f"Last Tick read {value} at {pin}. It needed {goal}. Choose {tick_trace_label(g.circuit)}."
+            detail = f"Last Tick read {value} at {pin}. It needed {goal}. {tick_trace_label(g.circuit)} [H]."
         legend = None
         if not sandbox and not self.drawer and g.clock_instruction:
             saved = "".join(str(g.bits[p]) for p in ("Q1", "Q0") if p in g.bits)

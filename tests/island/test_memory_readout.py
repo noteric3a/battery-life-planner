@@ -182,6 +182,59 @@ class MemoryReadoutChecks(BoardWindowFixture):
                 self.assertIn("Read", captions)
                 self.assertFalse(any(text.startswith(hovered + "=") for text in captions))
 
+    def test_h_traces_the_painted_failed_tick_and_then_offers_free_explain(self):
+        for view in ("board", "guide", "tasks"):
+            with self.subTest(view=view):
+                if self.ui.panels:
+                    self.key(pg.K_F2)
+                self.begin(49)
+                g = self.g
+                plan = "Q0 L0, Q1 N1 L1 D1, N D0, K0 R1, R2 -, K1 U1, U2 -"
+                for wire in build(g.pins, plan, alternate=True):
+                    for contact in wire:
+                        self.use(board.point(contact))
+                if view == "guide":
+                    self.key(pg.K_F2)
+                self.key(pg.K_t)
+                self.player.meter_key(pg.K_t)
+                sample = g.missed_tick
+                self.assertIsNotNone(sample)
+                self.player.meter_key(pg.K_h)
+                self.assertIs(g.missed_tick, sample)
+                self.frame()
+                if view == "board":
+                    socket = hole(0, 29, 0)
+                    position = self.ui.project(board.point(socket))
+                    self.press(position)
+                    self.release(position)
+                    self.player.meter_key(pg.K_h)
+                    self.assertEqual(g.start, socket)
+                    self.assertIs(g.missed_tick, sample)
+                    self.key(pg.K_ESCAPE)
+                    self.key(pg.K_t)
+                    sample = g.missed_tick
+                    self.assertIsNotNone(sample)
+                if view == "tasks":
+                    self.player.meter_key(pg.K_F4)
+                    self.player.meter_key(pg.K_h)
+                    self.assertIs(g.missed_tick, sample)
+                    self.frame()
+                    self.assertTrue(self.ui.task_visible(g.trace_tick_button))
+                self.key(pg.K_h, mod=pg.KMOD_CTRL)
+                self.key(pg.K_h, repeat=True)
+                self.assertIs(g.missed_tick, sample)
+                self.key(pg.K_h, delay=.75)
+                self.assertIsNone(self.ui.drawer)
+                self.assertIsNone(g.missed_tick)
+                self.assertIsNone(g.hint_visit)
+                self.assertEqual((g.marked_case.inputs, g.marked_case.pin), ("01", "D1"))
+                self.assertEqual((g.live.inputs, g.stage, g.hints), ("01", 0, 0))
+                self.key(pg.K_h)
+                self.assertIsNotNone(g.hint_visit)
+                self.assertFalse(g.hint_visit.paid)
+                self.assertEqual(g.hints, 0)
+                self.key(pg.K_ESCAPE, delay=.75)
+
     def test_forecast_stays_clickable(self):
         self.begin(49, True)
         g, w = self.g, self.ui

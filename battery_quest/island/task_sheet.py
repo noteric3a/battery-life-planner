@@ -164,7 +164,7 @@ def draw(g, box, *, docked=False):
     elif g.trace_tick_button in buttons:
         end -= 284
         caption = tick_trace_label(g.circuit)
-        yield action(g, g.trace_tick_button, pg.Rect(end, y + 5, 284, 40), caption + "   ·   Free", MINT)
+        yield action(g, g.trace_tick_button, pg.Rect(end, y + 5, 284, 40), caption + " [H] · Free", MINT)
 
     status = g.task_status
     if g.task_line and status.startswith(g.task_line):

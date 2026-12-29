@@ -2150,6 +2150,12 @@ class Campaign(BoardEditor):
             self.show_fault(sampled)
             self.c.targets.clear()
 
+    def free_help_control(self):
+        """Match H to the painted free action for the current board state."""
+        control = self.trace_tick_button if self.missed_tick and self.can_inspect and not self.shown_hint else EXPLAIN
+        if any(rect == control for rect, _ in self.c.targets):
+            return control
+
     def checked_board_shortcut(self, key):
         """Use only the repair action drawn for this exact test and board."""
         if (self.mode != "play" or self.drawn_mode != "play" or self.tips is not None
@@ -2855,9 +2861,9 @@ class Campaign(BoardEditor):
                     else:
                         self.explore_paths()
             elif self.mode == "play" and event.key == pg.K_h:
-                if (not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS
-                        and any(rect == EXPLAIN for rect, _ in self.c.targets)):
-                    self.c.hit(EXPLAIN.center)
+                if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
+                    if control := self.free_help_control():
+                        self.c.hit(control.center)
             elif event.key in (pg.K_i, pg.K_s) and (repair := self.checked_board_shortcut(event.key)):
                 if not getattr(event, "repeat", False) and not getattr(event, "mod", 0) & MODIFIERS:
                     rect, action = repair
@@ -3581,7 +3587,7 @@ class Campaign(BoardEditor):
                 text = f"{source} fed {pin}. Output {unused} has no path to a lamp or a memory input."
             else:
                 text = f"{source} fed {pin}. Tick copied {pin} into Q{pin[1:]}. Trace the old inputs without changing memory."
-            button = f"{tick_trace_label(self.circuit)}   ·   Free"
+            button = f"{tick_trace_label(self.circuit)} [H] · Free"
             c.button(self.trace_tick_button, button, partial(self.trace_tick, self.missed_tick), GOLD, INK)
             right = self.trace_tick_button.left - 10
         elif target := review_target(self):
