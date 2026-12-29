@@ -117,6 +117,13 @@ def lessons(game, target):
             "Follow the connections at the marker. Look for the point where the signal path stops.",
         )
     if game.marked_wire:
+        repair = game.pier_fix
+        if game.number == 4 and repair and repair.split and game.marked_wire == repair.wire:
+            return (
+                "Both buoys light on one loop. A break in that loop turns both off.",
+                "Each buoy needs its own path. A break in one path leaves the other buoy lit.",
+                "On the board, choose Try a break [B]. What stays lit if you open one resistor?",
+            )
         if (game.number == 3 and game.marked_wire == circuit.fault_wire
                 and circuit.nodes.get("S1") == circuit.nodes.get("S2") == circuit.net(game.marked_wire[0])):
             return (

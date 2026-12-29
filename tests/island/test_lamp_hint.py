@@ -502,6 +502,56 @@ class LampHintPlay(unittest.TestCase):
             self.assertIn("Both buoys light", lines[0])
             self.assertIn("share", lines[0])
 
+    def test_twin_buoys_free_explain_uses_the_checked_series_loop(self):
+        cases = (
+            ("+ R1, R2 A1, K1 T1, T2 A2, K2 -", "+ R1, R2 A1, K1 -, + T1, T2 A2, K2 -", False),
+            ("+ A2, K2 T2, T1 R2, R1 A1, K1 -", "+ A2, K2 T2, T1 -, + R2, R1 A1, K1 -", True),
+        )
+        g = self.game
+        for series, corrected, spare in cases:
+            with self.subTest(series=series):
+                self.start_level(4, series, spare=spare, steady=spare)
+                self.assertEqual(g.circuit.lit, {"A1", "A2"})
+                target = self.check()
+                self.assertEqual(g.marked_wire, g.pier_fix.wire)
+                layout = g.snapshot()
+                before = self.state(), g.drafts.path.read_bytes()
+                self.key(pg.K_h)
+                visit = g.hint_visit
+                self.assertEqual((visit.target, visit.paid), (target, False))
+                self.assertIn("one loop", visit.lines[0])
+                self.assertIn("own path", visit.lines[1])
+                self.assertIn("Try a break [B]", visit.lines[2])
+                self.key(pg.K_ESCAPE)
+                self.frame(.8)
+                self.assertEqual((self.state(), g.drafts.path.read_bytes()), before)
+
+                self.key(pg.K_b)
+                self.frame()
+                self.assertEqual(g.mode, "paths")
+                self.key(pg.K_1)
+                self.frame()
+                self.assertFalse(any(g.preview.current.conducting(g.preview.opened)))
+                self.assertEqual(sum(g.preview.goal.conducting(g.preview.opened)), 1)
+                self.key(pg.K_ESCAPE)
+                self.frame()
+                self.assertEqual((g.snapshot(), g.hints), (layout, 0))
+                self.repair(corrected, spare=spare)
+                self.player.check_circuit()
+                self.assertEqual((g.mode, g.best[4]), ("win", 3))
+
+        base = "+ R1, R2 A1, K1 -, + T1, T2 A2"
+        for plan in (base, base + ", K2 -, + A1", base + ", + -"):
+            with self.subTest(other_fault=plan):
+                self.start_level(4, plan)
+                self.check()
+                self.key(pg.K_h)
+                self.assertFalse(g.hint_visit.paid)
+                self.assertNotIn("one loop", g.hint_visit.lines[0])
+                self.assertNotIn("Try a break [B]", " ".join(g.hint_visit.lines))
+                self.key(pg.K_ESCAPE)
+                self.frame()
+
     def test_twin_buoys_paid_hint_prompts_for_polarity_when_both_lamps_face_backwards(self):
         self.start_level(4, "+ R1, R2 K1, A1 -, + T1, T2 K2, A2 -")
         self.assertFalse(self.game.circuit.lit)
