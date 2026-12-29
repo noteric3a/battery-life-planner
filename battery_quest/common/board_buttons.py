@@ -192,12 +192,14 @@ def draw(c, rect, label, fill=TILE, ink=WHITE, *, picture=None, fold=0, swatch=N
         section.x += 28
         section.width -= 28
     if primary and rect.w >= 220 and not shortcut:
+        chevron_left = rect.right - 36
         shift = round(4 * hover)
         for dx in (0, 9):
-            x = rect.right - 36 + dx + shift
+            x = chevron_left + dx + shift
             for i in range(5):
                 c.box((x + 3 * (2 - abs(2 - i)), y - 7 + i * 3, 5, 3), ink)
-        section.width -= 24
+        # Leave the same gap before the chevrons as after the left icon.
+        section.width = min(section.width - 24, chevron_left - 8 - section.left)
     if shortcut and not muted:
         key = font(17).render(shortcut, True, WHITE)
         cap = key.get_rect(midright=(section.right - 12, y)).inflate(12, 5)
