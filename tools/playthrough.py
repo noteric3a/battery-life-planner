@@ -2074,7 +2074,7 @@ class Run:
                     self.click((983, 532), .55)
                     self.hover(board.body(g, 0).center, 2.1)
                     assert g.bits["A"] and g.live.actual == "?" and not g.is_lit("L")
-                    self.video.mark("First signal • Find missing power after tidying the board")
+                    self.video.mark("First signal • Find the unwired power pin")
                     before, clue = g.wires.copy(), g.input_message
                     self.frame_board(True)
                     self.window_click(TOOLS.center, 1.45)
@@ -2254,6 +2254,7 @@ class Run:
             elif i == 26:
                 assert g.bits["A"] and g.live.actual == "1" and g.is_lit("L")
                 self.wait(1.3)
+                self.recover_first_signal_power()
             elif i == 27:
                 self.repair_ferry()
             elif i == 31:
@@ -2646,6 +2647,50 @@ class Run:
         assert before == (g.snapshot(), g.past, g.drafts.path.read_bytes())
         self.click((820, 694), 2.1, .85)
         assert g.snapshot() == original and g.is_lit("A")
+
+    def recover_first_signal_power(self):
+        """Compare two nearby holes, then keep the original plug at the button."""
+        g = self.g
+        self.frame_board(True)
+        self.video.mark("First signal • Move the existing power lead")
+        pin, supply = g.pins["PWR"], g.pins["+"]
+        original = normalized_wire(pin, supply)
+        before_wires = g.wires.copy()
+        route = board.paths(g)[original]
+        midpoints = (((a[0] + b[0]) // 2, (a[1] + b[1]) // 2) for a, b in pairwise(route))
+        select = next(point for point in midpoints if board.target_at(g, point) == (None, original))
+        self.click(g.view.screen(select), .9, .55)
+        assert g.selected == original
+        self.click(WIRE_ENDS[original.index(supply)].center, .9, .55)
+        empty, rail = hole(0, 20, 0), hole(0, 20, TOP_PLUS)
+        self.click(g.view.screen(board.point(empty)), 1.65, .7)
+        dangling = normalized_wire(pin, empty)
+        assert dangling in g.wires and not g.is_lit("L") and g.live.actual == "?" and g.bits["A"]
+
+        self.check(keyboard=True)
+        self.wait(2.55)
+        assert g.checked_repair_lead.wire == dangling and not g.stage and not g.hints
+        saved = g.snapshot(), g.past.copy(), g.drafts.path.read_bytes()
+        self.key(pg.K_s)
+        self.wait(1.3)
+        assert g.selected == dangling and not g.moving_wire
+        end = WIRE_ENDS[dangling.index(empty)].center
+        self.click(end, 1.3, .55)
+        assert g.moving_end == empty and g.start == pin
+        self.key(pg.K_ESCAPE)
+        self.wait(1.25)
+        assert not g.moving_wire and g.checked_repair_lead.wire == dangling
+        assert saved == (g.snapshot(), g.past, g.drafts.path.read_bytes())
+
+        self.click(g.case_wire_button.center, .85, .55)
+        assert g.selected == dangling and not g.moving_wire
+        self.click(end, .95, .5)
+        assert g.moving_end == empty and g.start == pin and rail != supply
+        self.click(g.view.screen(board.point(rail)), 2.25, .85)
+        repaired = normalized_wire(pin, rail)
+        before_wires[repaired] = before_wires.pop(original)
+        assert g.wires == before_wires
+        assert g.live.actual == "1" and g.is_lit("L") and not g.hints
 
     def recover_night_watch_enable(self):
         """Move the loose enable end while leaving the gate's end seated."""
