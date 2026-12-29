@@ -265,6 +265,49 @@ class TrialJourney(unittest.TestCase):
         self.assertEqual(marked(), [False, False])
         self.assertEqual(self.snapshot(), before)
 
+    def test_closing_test_run_marks_the_first_split_in_the_draft_without_touching_the_ferry(self):
+        # Loaded 00→10→11→01→00. Drafts differ at 01 and 10, with 01 edited last.
+        for key in (pg.K_1, pg.K_5, pg.K_6, pg.K_8, pg.K_l, pg.K_5, pg.K_4):
+            self.key(key)
+        before = self.snapshot()
+        self.run_game.app.settings["reduced_motion"] = self.c.reduced_motion = True
+
+        def marked(row):
+            left, right = counter.DRAFT[row]
+            point = left.union(right).inflate(10, 6).topleft
+            return self.c.screen.get_at(point) == pg.Color(trial.SUN)
+
+        self.key(pg.K_v)
+        self.frame(.5)
+        self.key(pg.K_t)
+        self.frame(.5)
+        self.key(pg.K_ESCAPE)
+        self.frame(.5)
+        self.assertFalse(any(marked(row) for row in range(4)))
+
+        self.click(trial.TEST_RUN.center)
+        self.frame(.5)
+        for _ in range(3):
+            self.key(pg.K_t)
+            self.frame(.5)
+        self.assertEqual(self.y.replay.trips, ((0, 2, 3, 1), (0, 2, 1, 1)))
+        self.click(signal_deck.BACK.center)
+        self.frame(.5)
+        self.assertEqual([marked(row) for row in range(4)], [False, False, True, False])
+        self.assertEqual(self.snapshot(), before)
+
+        self.key(pg.K_3)
+        self.frame(.5)
+        self.assertFalse(any(marked(row) for row in range(4)))
+        # Keep the changed turn and repair other rows to finish via a different loop.
+        self.key(pg.K_8)
+        self.key(pg.K_l)
+        for _ in range(4):
+            self.key(pg.K_t)
+        self.frame(.5)
+        self.assertEqual(self.board.route, [0, 2, 1, 3, 0])
+        self.assertTrue(self.board.done and self.y.path.exists())
+
     def test_first_hint_shows_the_repeat_before_pip_points_out_the_departure_row(self):
         for key in (pg.K_1, pg.K_l, pg.K_t, pg.K_t):
             self.key(key)
