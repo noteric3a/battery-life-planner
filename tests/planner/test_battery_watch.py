@@ -203,7 +203,7 @@ class WatchWindowChecks(unittest.TestCase):
         self.click(watch.column(FERRY, 1))
         self.assertEqual(draft.current.remaining, 5)
         self.assertEqual((draft.plan, draft.beats, draft.history), original)
-        self.key(pg.K_RETURN)
+        self.key(pg.K_ESCAPE, pg.K_RETURN)
         self.assertEqual((draft.time, draft.plan[1]), (0, WEST))
         self.key(pg.K_z, pg.K_c, pg.K_z)
         self.assertEqual((draft.plan, draft.beats, draft.history), original)
@@ -220,6 +220,27 @@ class WatchWindowChecks(unittest.TestCase):
         self.key(pg.K_w)
         self.assertIs(self.app.watch.draft, draft)
         self.assertEqual((draft.plan, draft.beats, draft.history), original)
+
+    def test_review_arrows_follow_the_trace_without_editing_the_saved_schedule(self):
+        self.key(pg.K_w)
+        for shore, time in ((WEST, 1), (WEST, 2), (EAST, 1), (EAST, 3), (WEST, 5), (EAST, 5)):
+            self.click(watch.switch(FERRY, shore, time))
+        draft = self.app.watch.draft
+        saved = draft.focus, draft.plan, draft.beats, list(draft.history), self.files()
+        self.key(pg.K_r, pg.K_LEFT)
+        self.assertEqual(draft.time, 5)
+        self.assertTrue(draft.current.cut)
+        self.key(pg.K_RETURN, pg.K_KP_ENTER, pg.K_UP)
+        self.assertEqual(draft.time, 5)
+        self.key(pg.K_LEFT, repeat=True)
+        self.assertEqual(draft.time, 4)
+        self.assertFalse(draft.current.cut)
+        self.assertEqual((draft.focus, draft.plan, draft.beats, draft.history, self.files()), saved)
+
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((draft.time, draft.focus), (0, saved[0]))
+        self.key(pg.K_RETURN)
+        self.assertEqual(draft.plan[4], WEST)
 
     def test_home_keeps_the_inspected_step_and_restart_restores_plans_at_dusk(self):
         original = self.files()
@@ -321,10 +342,13 @@ class WatchWindowChecks(unittest.TestCase):
             with patch.object(watch.board_text, "show", wraps=watch.board_text.show) as labels:
                 self.key(pg.K_1)
             shown = [call.args[2] for call in labels.call_args_list]
-            self.assertIn(f"1–{route.length} keys", shown)
+            self.assertIn(f"Inspect 1–{route.length}", shown)
+            self.assertIn("Left / Right", shown)
             self.assertTrue(any("Run all planned flashes." in label for label in shown))
             self.assertEqual((d.time, d.plan, d.history), (1, *draft))
-            press(watch.PLAN)
+            with patch.object(watch.board_text, "show", wraps=watch.board_text.show) as edit_labels:
+                press(watch.PLAN)
+            self.assertIn(f"1–{route.length} keys", [call.args[2] for call in edit_labels.call_args_list])
             press(watch.CLEAR)
             self.assertFalse(any(d.plan))
             press(watch.UNDO)
