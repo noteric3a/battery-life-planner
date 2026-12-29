@@ -16,7 +16,7 @@ from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import (
-    button_sheet, campaign, island_board, island_polarity, pier_practice, route_guide, selector_round,
+    button_sheet, campaign, island_board, island_polarity, pier_practice, route_guide, selector_diagnosis, selector_round,
 )
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.campaign import progress
@@ -133,6 +133,22 @@ class CampaignChecks(unittest.TestCase):
         """Submit the build through the board controls and wait for a verdict."""
         self.click((1100, 676))
         self.wait_for_check()
+
+    def finish_selector_diagnosis(self):
+        """Identify the failed lead from an actual test and verify the repair."""
+        g = self.g
+        self.assertEqual(g.mode, "selector_diagnosis")
+        self.click(selector_diagnosis.SWITCHES[0].center)
+        self.click(selector_diagnosis.ACTION.center)
+        reference, actual = g.selector_diagnosis.last[1:]
+        self.assertEqual(reference, "1")
+        self.assertIn(actual, ("0", "1"))
+        self.click(selector_diagnosis.REPAIRS[int(actual)].center)
+        self.click(selector_diagnosis.ACTION.center)
+        self.assertTrue(g.selector_diagnosis.done)
+        self.app.advance(.35)
+        self.click(selector_diagnosis.ACTION.center)
+        self.assertEqual(g.mode, "win")
 
     def place_wires(self, i, alternate=False):
         """Install the parts and connect each fixture net through actual hole clicks."""
@@ -316,6 +332,8 @@ class CampaignChecks(unittest.TestCase):
                     self.demonstrate()
                     if g.mode == "play":
                         self.check_circuit()
+                    if i == 14:
+                        self.finish_selector_diagnosis()
                     self.assertEqual(g.mode, "win", g.message)
                     self.assertEqual(g.rating, 3 if i else 0)
                     self.click((751, 619))
@@ -2562,7 +2580,9 @@ class CampaignChecks(unittest.TestCase):
         g.best = {i: 3 if i else 0 for i in STORY[:display_number(LAGOON[-1])]}
         g.begin(LAGOON[-1])
         self.place_wires(LAGOON[-1])
-        g.complete()
+        self.demonstrate()
+        self.check_circuit()
+        self.finish_selector_diagnosis()
         g.begin(ROUTES[2][0])
         self.click((1171, 44))
         self.click((60, 36))
@@ -5005,6 +5025,8 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.live.actual, "10")
                 self.assertTrue(g.ready)
                 self.check_circuit()
+                if n == 14:
+                    self.finish_selector_diagnosis()
                 self.assertEqual(g.mode, "win")
                 self.assertEqual(g.rating, 3)
 

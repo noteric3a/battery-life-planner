@@ -1,10 +1,12 @@
 """Reach the live two-input selector through the actual campaign entry."""
 
 from itertools import product
+from unittest.mock import patch
 
 from battery_quest.common.wiring import TOP_PLUS, hole, strip
-from battery_quest.island import lesson_zoom, route_guide, selector_round
+from battery_quest.island import lesson_zoom, route_guide, selector_board, selector_diagnosis, selector_round
 from battery_quest.island.island_drafts import Drafts
+from battery_quest.island.island_labs import ALL_LEVELS
 from battery_quest.island.island_route import STORY
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 from tests.island.test_island import BUILDS, build
@@ -63,7 +65,8 @@ class SelectorRoundTests(BoardWindowFixture):
         self.assertEqual(g.snapshot(), before)
         self.assertNotIn(14, g.best)
         self.key(pg.K_RETURN)
-        self.assertEqual((g.mode, g.best[14], g.hints), ("win", 3, 0))
+        self.assertEqual((g.mode, g.stage, g.hints), ("selector_diagnosis", 2, 0))
+        self.assertNotIn(14, g.best)
 
     def test_wrong_route_feedback_tracks_c_before_highlighting_a_setup_change(self):
         self.start()
@@ -151,7 +154,8 @@ class SelectorRoundTests(BoardWindowFixture):
         self.assertEqual(self.g.mode, "selector")
         self.assertNotIn(14, self.g.best)
         self.click(check)
-        self.assertEqual((self.g.mode, self.g.best[14]), ("win", 3))
+        self.assertEqual(self.g.mode, "selector_diagnosis")
+        self.assertNotIn(14, self.g.best)
 
     def test_docked_button_and_settings_return_wait_for_visible_selector(self):
         self.start()
@@ -222,3 +226,85 @@ class SelectorRoundTests(BoardWindowFixture):
         self.key(pg.K_b)
         self.assertEqual(g.mode, "play")
         self.assertNotIn(14, g.best)
+
+    def check_routes(self):
+        self.start()
+        for key in (pg.K_1, pg.K_RETURN, pg.K_3, pg.K_RETURN):
+            self.key(key)
+        self.assertTrue(self.g.ready)
+
+    def test_relay_requires_a_distinguishing_test_and_a_verified_repair(self):
+        g = self.g
+        self.check_routes()
+        before = g.snapshot(), g.bits.copy(), g.stage, tuple(g.circuit.rows)
+        saved = g.drafts.path.read_bytes()
+        with patch.object(selector_diagnosis, "choice", return_value="A"):
+            self.key(pg.K_RETURN)
+        relay = g.selector_diagnosis
+        self.key(pg.K_RETURN)
+        self.key(pg.K_4)
+        self.assertEqual(relay.last, ("000", "0", "0"))
+        self.assertFalse(relay.informative)
+        self.assertIsNone(relay.fitted)
+        # Stock cycling can find a useful test, but cannot do the repair.
+        for key in (pg.K_1, pg.K_2, pg.K_1, pg.K_3, pg.K_1, pg.K_2, pg.K_1):
+            self.key(key)
+            self.key(pg.K_RETURN)
+        self.assertTrue(relay.informative)
+        self.assertNotIn(14, g.best)
+        self.click(selector_diagnosis.REPAIRS[1].center)
+        self.click(selector_diagnosis.ACTION.center)
+        self.assertEqual(relay.verified, 6)
+        self.assertEqual(relay.last, ("100", "1", "0"))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.mode, "selector")
+        self.key(pg.K_RETURN)
+        self.assertIs(g.selector_diagnosis, relay)
+        self.assertEqual(relay.verified, 6)
+        self.assertEqual(g.drafts.path.read_bytes(), saved)
+        self.key(pg.K_4)
+        self.player.meter_key(pg.K_RETURN)
+        self.player.meter_key(pg.K_RETURN)
+        self.assertTrue(relay.done)
+        self.assertNotIn(14, g.best)
+        self.frame()
+        self.click(selector_diagnosis.ACTION.center)
+        self.assertEqual((g.mode, g.best[14], g.hints), ("win", 3, 0))
+        self.assertEqual((g.snapshot(), g.bits, g.stage, tuple(g.circuit.rows)), before)
+
+    def test_wires_resume_can_use_a_matching_reading_to_identify_the_other_lead(self):
+        g = self.g
+        self.check_routes()
+        self.key(pg.K_b)
+        self.assertEqual(g.mode, "play")
+        baseline = g.snapshot()
+        self.resume()
+        self.assertTrue(g.ready)
+        if g.mode == "selector":
+            self.key(pg.K_b)
+        with patch.object(selector_diagnosis, "choice", return_value="B"):
+            self.key(pg.K_RETURN, 2)
+            if g.mode == "flow":
+                self.key(pg.K_SPACE)
+        self.assertEqual(g.mode, "selector_diagnosis")
+        self.click(selector_diagnosis.SWITCHES[0].center)
+        self.click(selector_diagnosis.ACTION.center)
+        self.assertEqual(g.selector_diagnosis.last, ("100", "1", "1"))
+        self.assertTrue(g.selector_diagnosis.informative)
+        self.key(pg.K_5)
+        self.key(pg.K_RETURN)
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.mode, g.best[14], g.snapshot()), ("win", 3, baseline))
+
+    def test_service_relay_uses_real_safe_rows_for_both_grounded_leads(self):
+        for grounded in (None, "A", "B"):
+            with self.subTest(grounded=grounded):
+                circuit = selector_board.service_circuit(ALL_LEVELS[14], grounded)
+                self.assertFalse(circuit.short or circuit.bare_leds)
+                self.assertEqual(len(circuit.rows), 8)
+                for row in circuit.rows:
+                    which = int(row.inputs[2])
+                    selected = "AB"[which]
+                    actual = "0" if selected == grounded else row.inputs[which]
+                    self.assertEqual(row.actual, actual)
+                    self.assertEqual(row.passed, actual == row.inputs[which])

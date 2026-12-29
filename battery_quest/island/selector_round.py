@@ -59,7 +59,7 @@ class SelectorRound:
         g.resolve_check()
         if g.mode == "play" and g.has_task_help:
             g.mode = "selector"
-        elif g.mode != "win":
+        elif g.mode not in ("win", "selector_diagnosis"):
             # Wire review can return to editing through confirm, trim or Undo.
             g.selector = None
         self.retry = False
@@ -93,7 +93,9 @@ class SelectorRound:
     def instruction(self):
         g = self.game
         if g.ready:
-            return "Both routes checked", "Try any inputs, or choose Finish to collect your stars."
+            note = ("Try any inputs, or inspect the relay to finish your shift." if g.needs_selector_diagnosis
+                    else "Try any inputs, or choose Finish to collect your stars.")
+            return "Both routes checked", note
         pick = route_guide.selected(self)
         if g.can_record:
             return f"C picks {pick}", f"The output copies {pick}. Both are {g.live.actual}. Choose Check."
@@ -110,14 +112,16 @@ class SelectorRound:
         c.board_buttons = True
         c.box((48, 0, 1184, 784), DEEP)
         total = len(g.trials)
-        badge = "Complete" if g.ready else f"Task {g.stage + 1} of {total}"
+        badge = "Routes checked" if g.ready else f"Task {g.stage + 1} of {total}"
         lesson_dialogue(c, *self.instruction(), badge, g.stage, total, matched=g.can_record or g.ready, large=True)
         center(c, "Multiplexer", (1101, 46), 17, INK, True)
         with lesson_zoom.circuit(c, self) as area:
             c.box(area, DEEP, FOAM)
             showing_gates = route_guide.circuit(c, self)
         route_guide.draw(c, self, large=True)
-        action = "Finish" if g.ready else "Check"
+        action = "Check"
+        if g.ready:
+            action = "Inspect relay" if g.needs_selector_diagnosis else "Finish"
         tip = "Hover over the slanted shape to see its gates"
         if showing_gates:
             pick = route_guide.selected(self)
@@ -130,4 +134,4 @@ class SelectorRound:
         c.button(KEY, "Selector key [D]", g.datasheet, FOAM, INK, picture="book")
         c.button(BOARD, "Wires [B]", self.board)
         self.finish_visible = g.ready
-        c.button(CHECK, "Finish" if self.finish_visible else "Check", self.check, MINT, INK)
+        c.button(CHECK, action, self.check, MINT, INK)

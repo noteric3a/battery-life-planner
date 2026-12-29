@@ -3262,8 +3262,34 @@ class Run:
         assert not demo.xray_pinned and not g.c.menu.slides[demo, "mux x-ray"].target
         self.selector_reference(demo)
         self.window_click(selector_round.CHECK.center, 2.7, .55)
+        self.play_selector_diagnosis()
         assert g.mode == "win" and g.best[14] == 3
         self.click((751, 619))
+
+    def play_selector_diagnosis(self):
+        """Choose a test, compare actual lamps, and verify the service relay."""
+        from battery_quest.island import selector_diagnosis as service
+
+        g = self.g
+        attempt = g.selector_diagnosis
+        assert g.mode == "selector_diagnosis" and 14 not in g.best
+        before = g.snapshot(), g.bits.copy(), g.stage
+        self.video.mark("Choose a route • Find the stuck relay input")
+        self.wait(1.7)
+        self.window_click(service.ACTION.center, 2.05, .5)
+        assert attempt.last == ("000", "0", "0") and not attempt.informative
+        self.window_click(service.SWITCHES[0].center, 1.75, .45)
+        self.window_click(service.ACTION.center, 2.65, .55)
+        measured = attempt.last
+        assert attempt.informative and measured.inputs == "100" and measured.reference == "1"
+        repair = 0 if measured.relay == "0" else 1
+        self.window_click(service.REPAIRS[1 - repair].center, .9, .55)
+        self.window_click(service.ACTION.center, 2.55, .55)
+        assert attempt.verified == 6 and 14 not in g.best
+        self.window_click(service.REPAIRS[repair].center, .9, .55)
+        self.window_click(service.ACTION.center, 2.05, .55)
+        assert attempt.done and (g.snapshot(), g.bits, g.stage) == before
+        self.window_click(service.ACTION.center, 2.6, .55)
 
     def selector_reference(self, demo):
         """Compare both enlarged paper examples without changing the live round."""

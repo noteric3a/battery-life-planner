@@ -542,4 +542,5 @@ def draw_confirmation(g):
     else:
         center(c, "Finish now or keep editing?", (640, 430), 17, FOAM)
     c.button((350, 478, 260, 50), "Keep editing", g.stop_check)
-    c.button((670, 478, 260, 50), "Finish level" if g.number else "Finish tutorial", g.complete, MINT, INK)
+    finish = "Inspect relay" if g.needs_selector_diagnosis else "Finish level" if g.number else "Finish tutorial"
+    c.button((670, 478, 260, 50), finish, g.complete, MINT, INK)
