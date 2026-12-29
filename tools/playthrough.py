@@ -72,8 +72,8 @@ from battery_quest.island.packing_counter import packing_state
 from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
 from battery_quest.island import (
-    extractor_station, feeder_station, ferry_lantern_goal, optical_bench, part_picker, radio_scanner, replay_gates,
-    rescue_clock,
+    extractor_station, feeder_station, ferry_lantern_goal, mooring_harness, optical_bench, part_picker, radio_scanner,
+    replay_gates, rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys, sensor_check
@@ -1413,6 +1413,7 @@ class Run:
                 self.click(LESSON_NEXT.center)
             elif i in (*INVERTER_PAIRS, *DUAL_LAMPS, *COVE, 12, 37, 14, 28, 29, 30):
                 demo = self.g.example
+                before_mooring = (self.g.bits.copy(), self.g.live.levels.copy()) if i == mooring_harness.STOP else None
                 if i == 15:
                     assert demo.result["L"] is None
                     self.key(pg.K_RETURN)
@@ -1476,14 +1477,16 @@ class Run:
                         assert demo.result["L"] == 0
                     self.click(LESSON_NEXT.center, .8)
                 if i == 29:
-                    # The red branch still receives a zero while the green branch has no signal.
+                    # The isolated guide compares an open input with a driven zero.
                     self.key(pg.K_1)
                     self.wait(2.45)
                     assert demo.result == {"L": 0, "L1": None}
                     self.key(pg.K_j)
                     self.wait(2.7)
-                    assert demo.result == {"L": 0, "L1": 1} and "N1" not in self.g.live.levels
-                assert not any(self.g.bits.values())
+                    assert demo.result == {"L": 0, "L1": 1}
+                    assert (self.g.bits, self.g.live.levels) == before_mooring
+                else:
+                    assert not any(self.g.bits.values())
                 self.click(LESSON_NEXT.center)
             elif i in MEMORY or i >= 46:
                 demo = self.g.example
@@ -1892,27 +1895,8 @@ class Run:
             self.click(g.view.screen(board.point(g.pins["M"])), 1.85, 1.2)
             self.wait(.65)
             assert math.isclose(g.reading[0], 1) and not g.hints
-        elif i == 29:
-            self.video.mark("Mooring repair • Trace the loading ramp interlock")
-            # Both ropes are tied, but the disconnected ramp drive stays unknown.
-            self.key(pg.K_1)
-            self.wait(.85)
-            self.key(pg.K_2)
-            self.wait(2.1)
-            assert g.live.actual == "0?"
-            self.check()
-            self.wait(2.25)
-            _, (chip, cell) = cells = relay_cells(g)
-            pos = relay_columns(g.level.modules[chip], cell)[0], cell.centery
-            assert g.alert and relay_link(g, cells) is None
-            self.hover(pos, 1.7)
-            self.key(pg.K_ESCAPE)
-            self.click(board.point(g.pins["P"]), .65)
-            self.click(pos, 1.45, .75)
-            assert g.start == g.pins["P"] and g.view.framed == chip
-            self.click(g.view.screen(board.point(g.pins["N1"])), 1.95, 1.05)
-            self.click((830, 694), .75)
-            assert g.live.actual == "01" and relay_link(g, cells) == "N1" and not g.hints
+        elif i == mooring_harness.STOP:
+            self.repair_mooring_feed()
         else:
             pause = .45 if i in (0, 1, 4) else .14
             # At the first Super hard stop, bypass the captain's signal on purpose.
@@ -2613,6 +2597,50 @@ class Run:
             self.click((55, 641), 1.35, .55)
             assert g.is_lit("A") and not g.circuit.short
         assert g.snapshot() == original and not g.hints
+
+    def repair_mooring_feed(self):
+        """Find a setting that exposes the crossed ramp feed, then move one end."""
+        g = self.g
+        self.video.mark("Mooring repair • Trace the loading ramp interlock")
+        assert len(g.wires) == 14 and not g.stage
+        wires = g.wires.copy()
+        score = g.path.read_bytes()
+        matching = next(row for row in g.circuit.rows if row.inputs in ("10", "01") and row.passed)
+        keys = (pg.K_1, pg.K_2)
+        tied = matching.inputs.index("1")
+
+        self.point_at((490, 64), .15)
+        for key, now, goal in zip(keys, g.live.inputs, matching.inputs, strict=True):
+            if now != goal:
+                self.key(key)
+                self.wait(.65)
+        self.wait(2.1)
+        assert g.live.inputs == matching.inputs and g.live.actual == "10"
+        self.check()
+        self.wait(2.3)
+        reading = g.mooring_reading
+        assert reading.agrees and not g.wire_marker and not g.stage and g.number not in g.best
+        assert g.wires == wires and g.path.read_bytes() == score
+
+        self.key(keys[1 - tied])
+        self.wait(2.1)
+        assert g.live.inputs == "11" and g.live.actual == "00"
+        self.check()
+        self.wait(2.35)
+        reading = mooring_harness.trace(g.circuit, g.live)
+        assert reading == g.mooring_reading and (reading.warning, reading.ramp_input) == (0, 1)
+        assert g.wire_marker == reading.wire and g.marked_end == reading.loose and not g.stage
+
+        self.frame_board(True)
+        self.click(MOVE_MARKED[reading.wire.index(reading.loose)].center, 1.6, .6)
+        fixed = g.start
+        assert g.moving_wire == reading.wire and strip(fixed) == strip(g.pins["N1"])
+        destination = g.pins["P"]
+        self.click(g.view.screen(board.point(destination)), 2.2, 1.0)
+        replacement = normalized_wire(fixed, destination)
+        assert g.wires.keys() == (wires.keys() - {reading.wire}) | {replacement}
+        assert g.live.actual == "01" and relay_link(g, relay_cells(g)) == "N1" and not g.hints
+        assert len(g.wires) == 14 and g.path.read_bytes() == score
 
     def board_state(self):
         """Practice must leave the player's circuit, readings, history and saved work intact."""

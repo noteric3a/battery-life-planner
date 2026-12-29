@@ -69,7 +69,7 @@ LEVELS = (
         "Restore ramp drive L1. Lower the ramp only with both ropes tied. Red L warns when a rope is loose.",
         "The red warning tells me when a rope is loose. Does the ramp agree?",
         "The ramp needs the opposite of the red warning. Follow that signal past the split.",
-        "Reconnect warning output P to inverter input N1. Its output N sends the ramp command to L1.",
+        "Connect warning output P to inverter input N1. Remove any other signal going into N1 first.",
         (buttons, part("NAND", "P1 P2 P", "NAND"), *buoy_light, inv, *safe_light),
         "A B",
         "L L1",

@@ -945,7 +945,7 @@ class GateDisplayTests(unittest.TestCase):
     def test_mooring_open_link_keeps_the_inverter_enabled_and_the_warning_live(self):
         g = self.g
         g.begin(29)
-        g.seed_mooring()
+        g.seed_mooring(crossed=False)
         original = g.wires.copy()
         g.teach()
         demo = g.example
@@ -994,7 +994,7 @@ class GateDisplayTests(unittest.TestCase):
     def test_mooring_ramp_reports_the_drive_even_when_the_warning_disagrees(self):
         g = self.g
         g.begin(29)
-        g.seed_mooring()
+        g.seed_mooring(crossed=False)
         g.c.reduced_motion = True
         g.toggle("A")
         for source, warning, ramp, signal in (

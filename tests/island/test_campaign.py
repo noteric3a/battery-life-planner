@@ -16,8 +16,8 @@ from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import (
-    button_sheet, campaign, dock_transfer, island_board, island_polarity, pier_practice, rescue_clock, route_guide,
-    selector_diagnosis, selector_round,
+    button_sheet, campaign, dock_transfer, island_board, island_polarity, mooring_harness, pier_practice, rescue_clock,
+    route_guide, selector_diagnosis, selector_round,
 )
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.campaign import progress
@@ -26,7 +26,7 @@ from battery_quest.island.island_binary import CARGO_COUNT, ONES_BIT, TWOS_BIT
 from battery_quest.island.island_board import block, point
 from battery_quest.island.island_drafts import add_spare_slot
 from battery_quest.island.island_check import task_list
-from battery_quest.island.island_editor import CLEAR_WIRES, wire_preview
+from battery_quest.island.island_editor import CLEAR_WIRES, MOVE_MARKED, wire_preview
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.island.island_gauges import draw_meter_case
 from battery_quest.island.island_guide import (
@@ -332,14 +332,22 @@ class CampaignChecks(unittest.TestCase):
                     self.assertEqual(g.installing, i not in (0, 14, 29))
                     self.check_circuit()
                     self.assertEqual(g.mode, "play")
-                    self.assertIsNotNone(g.indication)
                     self.assertNotIn(i, g.best)
-                    if i == 29:
+                    if i == mooring_harness.STOP:
+                        self.assertTrue(g.mooring_reading.agrees)
+                        self.assertIsNone(g.indication)
                         self.assertEqual([row.actual[0] for row in g.circuit.rows], ["1", "1", "1", "0"])
-                        self.assertTrue(all(row.actual[1] == "?" for row in g.circuit.rows))
-                        self.click(point(g.pins["P"]))
-                        self.click(point(g.pins["N1"]))
+                        self.assertTrue(all(row.actual[1] in "01" for row in g.circuit.rows))
+                        tied, = (index for index, value in enumerate(g.bits.values()) if value)
+                        self.meter_key(pg.K_1 + tied)
+                        self.check_circuit()
+                        reading = g.mooring_reading
+                        self.assertFalse(reading.agrees)
+                        self.click(MOVE_MARKED[reading.wire.index(reading.loose)].center)
+                        self.assertEqual(strip(g.start), strip(g.pins["N1"]))
+                        self.click(g.view.screen(point(g.pins["P"])))
                     else:
+                        self.assertIsNotNone(g.indication)
                         self.place_wires(i, alternate)
                     self.assertFalse(g.circuit.error)
                     self.demonstrate()

@@ -14,6 +14,11 @@ def marked_contact(game):
     if (game.mode != "play" or not game.number or not game.alert or not game.indication
             or game.missed_tick or game.start or game.moving is not None or game.tips is not None):
         return
+    if getattr(game, "mooring_reading", None) and game.marked_case and game.wire_marker:
+        # The move marks the loose end. Explain illustrates the receiver.
+        target = game.pins[game.marked_case.pin]
+        if target[1] == game.page:
+            return target
     target = game.reviewed_hole or (game.marked_hole if game.marked_case or game.pier_checked else None)
     if target and game.page == target[1] and game.indication[0] == board.point(target):
         return target
@@ -22,7 +27,7 @@ def marked_contact(game):
 def checked_contact(game):
     """A guide can only point at a contact inside the painted board."""
     target = marked_contact(game)
-    if target and game.view.crop.collidepoint(game.indication[0]):
+    if target and game.view.crop.collidepoint(board.point(target)):
         return target
 
 
