@@ -1679,7 +1679,8 @@ class BoardWorkspace:
             self.wire_tools(c, g, sandbox, shortcut)
         check = "Run circuit" if sandbox else g.check_caption
         paused = g.check_paused
-        self.button(c, PRIMARY, check, source=RUN if sandbox else CHECK, accent=True,
+        installing = not sandbox and not g.dock and g.installing
+        self.button(c, PRIMARY, check, source=RUN if sandbox else CHECK, accent=not installing,
                     muted=paused, picture="pause" if paused else None, shortcut=g.check_shortcut)
         if sandbox:
             if g.can_try_example:
@@ -1706,9 +1707,10 @@ class BoardWorkspace:
             return
         if g.dock:
             self.tutorial(c, g)
-        elif g.installing:
-            self.button(c, QUICK, "Place all", source=PLACE, muted=g.placement_paused,
-                        picture="pause" if g.placement_paused else None)
+        elif installing:
+            paused = g.placement_paused
+            self.button(c, QUICK, "Place all", source=PLACE, accent=not paused and g.moving is None,
+                        muted=paused, picture="pause" if paused else None)
         elif g.guided_gap and any(rect == GAP_BUTTONS[0] for rect, _ in c.targets):
             self.fragment(c, (940, GAP_BUTTONS[0].top - 2, 322, 43), (940, 688))
         elif g.can_explore_paths and any(rect == EXPLORE for rect, _ in c.targets):
