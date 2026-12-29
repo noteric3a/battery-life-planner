@@ -77,6 +77,26 @@ class ShortResult(BoardWindowFixture):
             self.assertFalse(g.is_lit("A"))
             self.assertEqual(self.labels(), ["Short cleared", detail])
 
+    def test_short_cleared_before_first_connection_points_back_to_wiring(self):
+        self.player.click_stop(0)
+        self.frame()
+        self.key(pg.K_ESCAPE, .8)
+        g = self.g
+
+        self.bridge()
+        self.remove_marked()
+        self.assertTrue(g.check_paused)
+        self.assertEqual(self.labels(), ["Short cleared", "Start a wire"])
+
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.assertEqual(self.labels(), ["Short circuit", "Check again"])
+        self.key(pg.K_y, mod=pg.KMOD_CTRL)
+        self.assertEqual(self.labels(), ["Short cleared", "Start a wire"])
+
+        self.connect(hole(0, 12, TOP_PLUS), hole(0, g.pins["R1"][2], 2))
+        self.assertFalse(g.check_paused)
+        self.assertNotIn("Start a wire", self.labels())
+
     def test_two_independent_bridges_need_two_removals(self):
         self.begin(1, wired=True)
         self.bridge(2)
