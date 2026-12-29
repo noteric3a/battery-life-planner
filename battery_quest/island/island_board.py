@@ -1799,6 +1799,7 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
     flow = g.flow if g.mode == "flow" else None
     markers = {} if traced else signal_markers(g)
     marked = g.wire_marker
+    bypass = getattr(g, "fog_bypass_wire", None)
     highlight, released, shared = wire_focus.highlight, wire_focus.released, wire_focus.shared
     clip = screen.get_clip()
     if wire_focus.retractions:
@@ -1863,7 +1864,7 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
             pg.draw.lines(screen, col, False, path, 3)
         elif w in originals:
             draw_dashes(screen, path, col)
-        elif w == marked:
+        elif w == marked or w == bypass:
             # Keep the original wire color visible inside the dotted outline.
             for width, ink in ((13, "#77232a"), (9, "#ffec99"), (5, col)):
                 pg.draw.lines(screen, ink, False, path, width)
