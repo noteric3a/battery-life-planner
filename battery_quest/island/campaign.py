@@ -17,7 +17,7 @@ from battery_quest.island import island_polarity, selector_board, short_result, 
 from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
-from battery_quest.island import switch_control, tag_reader
+from battery_quest.island import message_receiver, switch_control, tag_reader
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -3611,7 +3611,11 @@ class Campaign(BoardEditor):
                 text, color = self.circuit.error.split(".")[0] + ". Check wiring.", GOLD
             elif not row.passed:
                 pin, value, target = row.first_difference(self.level.outputs)
-                text = f"Live {pin}={value}   •   Target {target}"
+                if self.number == message_receiver.STOP and value in ("0", "1"):
+                    labels = message_receiver.STATES
+                    text = f"{labels[value]} ({value}) · Goal {labels[target]} ({target})"
+                else:
+                    text = f"Live {pin}={value}   •   Target {target}"
                 color = GOLD
             elif self.circuit.failed_cases:
                 matches = len(self.circuit.rows) - len(self.circuit.failed_cases)
