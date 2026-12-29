@@ -79,7 +79,8 @@ from battery_quest.island import (
 from battery_quest.island import parcel_sorter, scale_bench, selector_xray, switch_control
 from battery_quest.island.scale_circuit import BALANCE_BRIDGE
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, filter_tuning, power_audit, receiver_calibration, recorder_feed, sensor_cartridge,
+    bench_keys, cargo_camera, display_voltage, filter_tuning, power_audit, receiver_calibration, recorder_feed,
+    sensor_cartridge,
     sensor_check,
 )
 from battery_quest.meter_bay.bench_board import pad
@@ -5361,6 +5362,31 @@ class Run:
         assert trial.ready and bay.number not in bay.best
         self.click(receiver_calibration.LOG.center, .9)
 
+    def set_display_voltage(self):
+        bay = self.g.bay
+        trial = bay.display_job
+        level = display_voltage
+        assert bay.screen == level.SCREEN
+        self.video.mark("Split the drop • Set the display input voltage")
+        target = level.TARGETS[trial.job]
+        if math.isclose(level.read(trial.order, "B", "-"), target):
+            self.click(level.SWAP.center, .8)
+        for pad in level.PADS[:2]:
+            self.click(pad.center, .65)
+        self.click(level.LOG.center, 1.7)
+        assert math.isclose(level.read(trial.order, *trial.tips), target) and trial.recorded is None
+        assert "does not measure the display input" in trial.message
+        self.click(level.CLEAR.center, .6)
+        for pad in (level.PADS[1], level.PADS[-1]):
+            self.click(pad.center, .7)
+        self.click(level.LOG.center, 1.45)
+        assert trial.recorded is not None and not trial.ready
+        self.click(level.SWAP.center, 1.2)
+        assert trial.recorded is None and not trial.ready
+        self.click(level.LOG.center, 1.65)
+        assert trial.ready and bay.number not in bay.best
+        self.click(level.FINISH.center, .9)
+
     def labs(self):
         self.click((816, 35))
         self.enter()
@@ -5403,6 +5429,8 @@ class Run:
                 self.wait(1.25)
                 self.compare_bench(number)
                 self.match_the_cartridge()
+            elif number == display_voltage.LEVEL:
+                self.set_display_voltage()
             elif number == receiver_calibration.LEVEL:
                 self.calibrate_receiver()
             elif number in ANSWERS:
