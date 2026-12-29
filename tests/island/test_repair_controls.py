@@ -6,6 +6,7 @@ from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, WHITE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_PLUS, WIRE_COLORS, hole, normalized_wire, strip
 from battery_quest.island.island_editor import FIND_END, MOVE_MARKED, TRY_TESTED_INPUTS, WIRE_ENDS
+from battery_quest.island.island_meter import tip_to_ground
 from battery_quest.island.wire_controls import FIND_MOVE, OTHER_END, REMOVE_MARKED, SOCKETS
 from battery_quest.sandbox.sandbox_library import RUN
 from tests.island.test_board_workspace import BUILDS, BoardWindowFixture, board, build, pg, ui
@@ -479,6 +480,78 @@ class RepairControls(BoardWindowFixture):
                 self.assertEqual((len(g.wires), g.live.inputs, g.hints), (11, "01", 0))
                 self.assertFalse(g.circuit.error)
                 self.assertIsNone(g.open_repair_lead)
+
+    def test_half_tide_selects_the_meter_wire_and_restores_the_check_on_cancel(self):
+        cases = (
+            ("+ R1, R2 T1, T2 -, M +", "+", "T1", 5),
+            ("+ T1, T2 R1, R2 -, M -", "-", "R1", 0),
+        )
+        for plan, rail, midpoint, reading in cases:
+            with self.subTest(rail=rail):
+                self.begin(5)
+                g = self.g
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = rail == "+"
+                for wire in build(g.pins, plan):
+                    for end in wire:
+                        self.use(board.point(end))
+                meter = g.pins["M"]
+                existing = normalized_wire(meter, g.pins[rail])
+                self.key(pg.K_s)
+                self.assertIsNone(g.selected)
+                self.check_wiring()
+                self.assertEqual(g.checked_repair_lead.wire, existing)
+                before = g.snapshot(), tuple(g.past), g.drafts.path.read_bytes()
+                self.assertEqual(tip_to_ground(g.circuit, meter)[0], reading)
+                if rail == "+":
+                    self.key(pg.K_s)
+                else:
+                    self.use(g.case_wire_button.center)
+                self.assertEqual(g.selected, existing)
+                self.assertEqual((g.snapshot(), tuple(g.past), g.drafts.path.read_bytes()), before)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual(g.checked_repair_lead.wire, existing)
+                for end in existing:
+                    self.key(pg.K_s)
+                    self.use(WIRE_ENDS[existing.index(end)].center)
+                    self.assertEqual(g.moving_end, end)
+                    self.key(pg.K_ESCAPE)
+                    self.assertEqual((g.snapshot(), tuple(g.past), g.drafts.path.read_bytes()), before)
+                    self.assertEqual(g.checked_repair_lead.wire, existing)
+                if rail == "+":
+                    self.key(pg.K_s)
+                    self.use(WIRE_ENDS[existing.index(g.pins[rail])].center)
+                    _, page, col, row = g.pins[rail]
+                    same_rail = hole(page, col + 2, row)
+                    self.use(board.point(same_rail))
+                    self.assertEqual(tip_to_ground(g.circuit, meter)[0], reading)
+                    self.check_wiring()
+                    self.assertNotIn(5, g.best)
+                    existing = normalized_wire(meter, same_rail)
+                self.key(pg.K_s)
+                loose = next(end for end in existing if end != meter)
+                self.use(WIRE_ENDS[existing.index(loose)].center)
+                self.assertEqual(g.moving_end, loose)
+                _, page, col, row = g.pins[midpoint]
+                same_strip = hole(page, col, row // 5 * 5 + 2)
+                self.use(board.point(same_strip))
+                self.assertEqual(tip_to_ground(g.circuit, meter)[0], 2.5, (same_strip, g.message, g.moving_wire))
+                self.assertEqual((len(g.wires), g.hints), (4, 0))
+                self.check_wiring()
+                self.assertEqual((g.mode, g.best[5]), ("win", 3))
+
+    def test_half_tide_chooses_no_lead_when_the_rail_path_is_indirect_or_the_divider_is_broken(self):
+        for plan in ("+ R1, R2 T1, T2 -, M R1", "+ R1, T2 -, M +", "+ R1, R2 T1, T2 -, M +, + -"):
+            with self.subTest(plan=plan):
+                self.begin(5)
+                g = self.g
+                for wire in build(g.pins, plan):
+                    for end in wire:
+                        self.use(board.point(end))
+                self.check_wiring()
+                self.assertTrue(g.circuit.error or g.circuit.short)
+                self.assertIsNone(g.checked_repair_lead)
+                self.key(pg.K_s)
+                self.assertIsNone(g.selected)
 
     def test_checked_wire_key_waits_for_the_visible_select_and_swap(self):
         for guide in (False, True):
