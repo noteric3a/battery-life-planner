@@ -71,7 +71,9 @@ from battery_quest.island.island_troubleshooting import checked_contact, marked_
 from battery_quest.island.packing_counter import packing_state
 from battery_quest.island.pump_station import pump_status
 from battery_quest.island import board_pages, button_sheet, contact_bar, gate_lab, gate_practice, island_polarity
-from battery_quest.island import extractor_station, ferry_lantern_goal, optical_bench, part_picker, radio_scanner, replay_gates
+from battery_quest.island import (
+    extractor_station, feeder_station, ferry_lantern_goal, optical_bench, part_picker, radio_scanner, replay_gates,
+)
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
 from battery_quest.meter_bay import bench_keys
 from battery_quest.meter_bay.bench_board import pad
@@ -1912,6 +1914,9 @@ class Run:
             if i == 10:
                 # The receiver initially ignores the actual check bit.
                 plan = plan.replace("C Y2", "- Y2")
+            if i == feeder_station.STOP:
+                # Start the feeder from the request signal before the tray cutoff.
+                plan = plan.replace("P L", "O L")
             if i == 26:
                 # Put the resistor before the lamp and leave a long ground return.
                 plan = "A R2, R1 L, K -"
@@ -2354,6 +2359,8 @@ class Run:
                 self.repair_launch()
         if i == 10:
             self.repair_radio_check()
+        if i == feeder_station.STOP:
+            self.repair_sample_feeder()
         if g.level.programmable:
             # A reaches I, but Copy gives the opposite of the requested sign.
             self.check()
@@ -2818,6 +2825,49 @@ class Run:
         self.click((830, 694), .6)
         self.hover(pos, 1.7)
         assert relay_link(g, cells) == "N1" and g.is_lit("L") and not g.hints
+
+    def repair_sample_feeder(self):
+        """Keep a request on while checking and fixing the full-tray cutoff."""
+        g = self.g
+        self.video.mark("Sample feeder • Stop a feeder that runs with a full tray")
+        self.frame_board(False)
+        self.point_at((932, 390), .32)
+        self.key(pg.K_1)
+        self.wait(1.55)
+        assert (g.live.inputs, g.live.actual) == ("100", "1")
+        self.key(pg.K_3)
+        self.wait(1.8)
+        assert (g.live.inputs, g.live.actual, g.live.target) == ("101", "1", "0")
+        self.check(keyboard=True)
+        self.wait(2.5)
+        assert g.mode == "play" and g.alert and not g.stage
+        assert (g.live.inputs, g.live.actual) == ("101", "1")
+
+        lamp, request, cutoff = (g.pins[pin] for pin in ("L", "O", "P"))
+        wrong = normalized_wire(lamp, request)
+        rating = g.rating
+        for end in wrong:
+            self.click(board.point(end), .55, .35)
+        assert g.selected == wrong
+        self.key(pg.K_DELETE)
+        self.wait(1.3)
+        assert wrong not in g.wires and g.live.actual == "?"
+
+        _, page, column, row = cutoff
+        spare = hole(page, column, 0 if row < 5 else 9)
+        assert spare != cutoff and strip(spare) == strip(cutoff)
+        for end in (lamp, spare):
+            self.click(board.point(end), .7, .5)
+        assert normalized_wire(lamp, spare) in g.wires
+        assert (g.live.inputs, g.live.actual) == ("101", "0")
+        self.point_at((932, 390), 2.5)
+        self.key(pg.K_3)
+        self.wait(2.5)
+        assert (g.live.inputs, g.live.actual) == ("100", "1")
+        assert g.rating == rating and not g.hints and not g.stage
+        self.key(pg.K_1)
+        self.wait(.45)
+        assert g.live.inputs == "000"
 
     def repair_backbeat(self):
         """Show why copying the saved bit never alternates the lamp."""
