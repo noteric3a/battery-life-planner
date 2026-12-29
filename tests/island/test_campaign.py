@@ -358,6 +358,7 @@ class CampaignChecks(unittest.TestCase):
                         self.click(rescue_clock.ACTION.center)
                         self.assertTrue(timing.passed)
                         self.assertNotIn(i, g.best)
+                        self.app.advance(.35)
                         self.click(rescue_clock.ACTION.center)
                     self.assertEqual(g.mode, "win", g.message)
                     self.assertEqual(g.rating, 3 if i else 0)
