@@ -29,7 +29,7 @@ from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, 
 from battery_quest.island import island_board as board
 from battery_quest.island import (
     bridge_hint, capture_display, capture_hint, capture_pair, dock_inspection, lamp_hint, lesson_zoom, nano_hint, nano_lab,
-    nano_sheet, open_hint,
+    memory_sheet, nano_sheet, open_hint,
     probe_hint, probe_practice, short_hint, wire_practice,
 )
 from battery_quest.island.campaign import progress, stop_name
@@ -1579,6 +1579,7 @@ class Run:
                     self.wait(2.8)
                     self.click(practice_button(demo.buttons, "Tick").center, 3.6, .45)
                     assert (demo.before_tick, demo.stored, demo.result["L"]) == ("0", "1", 1)
+                    self.record_freeze_part_practice()
                 if i in AURORA:
                     self.wait(2.35)
                 if i == 50:
@@ -1595,6 +1596,34 @@ class Run:
             else:
                 self.click(LESSON_SKIP.center)
         assert self.g.mode == "play", (i, self.g.mode)
+
+    def record_freeze_part_practice(self):
+        """Show the stored result, look up its contacts, then return to the same lesson."""
+        g, demo = self.g, self.g.example
+        before = g.snapshot(), demo.bits.copy(), demo.step, demo.stored, tuple(g.past)
+        self.video.mark("Freeze frame • Keep the last stored bit")
+        self.wait(.7)
+        self.key(pg.K_d)
+        self.wait(1.5)
+        assert g.mode == "sheet" and g.sheet_practice
+        assert (g.pin_setting, g.pin_stored) == (0, 0)
+        self.click(memory_sheet.FOCUSED_TICK.center, 2.1, .7)
+        assert (g.pin_setting, g.pin_stored) == (0, 0)
+        self.click(memory_sheet.FOCUSED_FLIP.center, 2.4, .65)
+        assert (g.pin_setting, g.pin_stored) == (1, 0)
+        self.click(memory_sheet.FOCUSED_TICK.center, 2.35, .65)
+        assert (g.pin_setting, g.pin_stored) == (1, 1)
+        self.click(memory_sheet.FOCUSED_FLIP.center, 2.45, .65)
+        assert (g.pin_setting, g.pin_stored) == (0, 1)
+        steps = tuple(g.pin_steps)
+        self.click(memory_sheet.FULL_REFERENCE.center, 2.65, .65)
+        assert not g.sheet_practice
+        self.click(memory_sheet.PART_PRACTICE.center, 2.5, .65)
+        assert g.sheet_practice and tuple(g.pin_steps) == steps
+        self.key(pg.K_ESCAPE)
+        self.wait(2.1)
+        assert g.mode == "lesson"
+        assert (g.snapshot(), demo.bits, demo.step, demo.stored, tuple(g.past)) == before
 
     def compare_contact(self, visit, chapter):
         """Show the actual contact beside its diagram, then return to the same clue."""
