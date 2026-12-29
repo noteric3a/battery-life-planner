@@ -47,6 +47,8 @@ def after_edit(g, before):
     title = "Short cleared" if previous_supply else "Conflict cleared"
     if now.bare_leds:
         detail, picture = "LED needs a resistor", "resistor"
+    elif g.dock and g.dock.needs_first_wire:
+        detail, picture = "Start a wire", "aim"
     elif now.error:
         detail, picture = "Check wiring", "tools"
     elif lamps := [m for m in now.parts if m.led]:
