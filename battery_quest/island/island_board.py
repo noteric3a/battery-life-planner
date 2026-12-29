@@ -1805,7 +1805,7 @@ def draw_wires(g, hovered, traced, inks, wire_focus=WireFocus()):
     flow = g.flow if g.mode == "flow" else None
     markers = {} if traced else signal_markers(g)
     marked = g.wire_marker
-    bypass = getattr(g, "fog_bypass_wire", None)
+    bypass = getattr(g, "checked_bypass_wire", None)
     highlight, released, shared = wire_focus.highlight, wire_focus.released, wire_focus.shared
     clip = screen.get_clip()
     if wire_focus.retractions:

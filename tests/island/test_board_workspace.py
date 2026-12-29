@@ -109,7 +109,7 @@ class BoardWindowChecks(BoardWindowFixture):
                 self.key(pg.K_RETURN, .05)
                 self.key(pg.K_SPACE)
                 before = g.snapshot(), g.bits.copy(), g.stage, g.hints
-                self.assertEqual(g.fog_bypass_wire, feed)
+                self.assertEqual(g.checked_bypass_wire, feed)
                 self.assertEqual(g.reviewed_hole, g.pins["N"])
                 self.assertIsNone(g.wire_marker)
                 self.assertIn("The dotted wire feeds the fog light.", g.indication[2])
@@ -142,7 +142,7 @@ class BoardWindowChecks(BoardWindowFixture):
         self.key(pg.K_RETURN, .05)
         self.key(pg.K_SPACE)
         self.assertEqual((g.circuit.unused_output, g.reviewed_hole), ("N", g.pins["N"]))
-        self.assertIsNone(g.fog_bypass_wire)
+        self.assertIsNone(g.checked_bypass_wire)
         self.assertNotIn("dotted wire", g.indication[2])
 
     def test_fog_check_keeps_the_pin_cue_when_the_feed_goes_to_another_board(self):
@@ -159,7 +159,63 @@ class BoardWindowChecks(BoardWindowFixture):
         self.key(pg.K_RETURN, .05)
         self.key(pg.K_SPACE)
         self.assertEqual((g.circuit.unused_output, g.reviewed_hole), ("N", g.pins["N"]))
-        self.assertIsNone(g.fog_bypass_wire)
+        self.assertIsNone(g.checked_bypass_wire)
+        self.assertNotIn("dotted wire", g.indication[2])
+
+    def test_two_keys_check_marks_only_the_confirmed_lock_feed(self):
+        cases = (
+            ("A P2, B P1, P2 L, K R1, R2 -", "A", "P2", "P2", "L"),
+            ("A P1, B P2, B R2, R1 L, K -", "B", "P2", "B", "R2"),
+        )
+        for plan, driver, gate_input, branch, load in cases:
+            with self.subTest(plan=plan):
+                self.begin(8)
+                g = self.g
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = load == "R2"
+                for wire in build(g.pins, plan):
+                    for end in wire:
+                        self.use(board.point(end))
+                feed = normalized_wire(g.pins[branch], g.pins[load])
+                signal = normalized_wire(g.pins[driver], g.pins[gate_input])
+                self.key(pg.K_1 if driver == "A" else pg.K_2)
+                self.key(pg.K_RETURN, .05)
+                self.key(pg.K_SPACE)
+                self.assertEqual(g.reviewed_hole, g.pins["P"])
+                self.assertEqual(g.checked_bypass_wire, feed)
+                self.assertIsNone(g.wire_marker)
+                self.assertIn("The dotted wire feeds the lock.", g.indication[2])
+                with patch.object(pg.draw, "lines", wraps=pg.draw.lines) as strokes:
+                    self.frame()
+                paths = board.paths(g)
+                dotted = [call.args[3] for call in strokes.call_args_list if call.args[1] == "#77232a"]
+                self.assertIn(paths[feed], dotted)
+                self.assertNotIn(paths[signal], dotted)
+
+                for end in feed:
+                    self.use(board.point(end))
+                self.assertEqual(g.selected, feed)
+                self.key(pg.K_DELETE)
+                self.assertIn(signal, g.wires)
+                self.assertIsNone(g.checked_bypass_wire)
+                for pin in ("P", load):
+                    self.use(board.point(g.pins[pin]))
+                self.assertFalse(g.circuit.error)
+                self.assertEqual([row.actual for row in g.circuit.rows], ["0", "0", "0", "1"])
+
+    def test_two_keys_check_keeps_the_pin_cue_for_ambiguous_feeds(self):
+        self.begin(8)
+        g = self.g
+        plan = BUILDS[8].replace("P L", "A L")
+        parallel = build(g.pins, "A L", alternate=True, power_buttons=False, power_gates=False)
+        for wire in (*build(g.pins, plan), *parallel):
+            if wire not in g.wires:
+                for end in wire:
+                    self.use(board.point(end))
+        self.key(pg.K_1)
+        self.key(pg.K_RETURN, .05)
+        self.key(pg.K_SPACE)
+        self.assertEqual(g.reviewed_hole, g.pins["P"])
+        self.assertIsNone(g.checked_bypass_wire)
         self.assertNotIn("dotted wire", g.indication[2])
 
     def test_button_power_repair_keeps_the_feeder_in_either_wiring_order(self):

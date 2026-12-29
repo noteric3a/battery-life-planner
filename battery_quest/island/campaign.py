@@ -2229,9 +2229,10 @@ class Campaign(BoardEditor):
         if self.level.table and self.indication and not self.marked_case:
             self.checked_hole = self.circuit.fault_hole
         target = checked_contact(self)
-        if target and self.fog_bypass_wire:
+        if target and self.checked_bypass_wire:
             point, at, _ = self.indication
-            self.indication = (point, at, f"{board.address(target)}   •   The dotted wire feeds the fog light.")
+            load = "lock" if self.number == 8 else "fog light"
+            self.indication = (point, at, f"{board.address(target)}   •   The dotted wire feeds the {load}.")
         elif target and self.number == 40 and self.circuit.bare_leds and not self.circuit.short:
             point, at, _ = self.indication
             r1 = self.circuit.nodes.get("R1")
@@ -2295,20 +2296,32 @@ class Campaign(BoardEditor):
             return self.start
 
     @property
-    def fog_bypass_wire(self):
-        """Identify one visible branch to the lamp without marking the working gate input."""
+    def checked_bypass_wire(self):
+        """Identify the path to the lamp while leaving the working gate input plain."""
         circuit = self.circuit
-        if (self.number != 11 or self.mode != "play" or not self.alert or not self.indication
-                or circuit.unused_output != "N" or self.checked_hole != self.pins.get("N")
+        if (self.number not in (8, 11) or self.mode != "play" or not self.alert or not self.indication
                 or self.wire_marker or self.tips is not None):
             return
-        feed = circuit.load_pin("L")
-        if (not feed or circuit.sources.get(circuit.nodes[feed]) != "P"
-                or circuit.signal_source(circuit.nodes["N1"]) != "P"):
+        output = "P" if self.number == 8 else "N"
+        if circuit.unused_output != output or self.checked_hole != self.pins.get(output):
             return
+        feed = circuit.load_pin("L")
+        if not feed:
+            return
+        driver = circuit.sources.get(circuit.nodes[feed])
+        if self.number == 8:
+            inputs = {circuit.signal_source(circuit.nodes[pin]): pin for pin in ("P1", "P2")}
+            if driver not in ("A", "B") or inputs.keys() != {"A", "B"}:
+                return
+            # The bypass can start at the button strip or at its connected input strip.
+            source_strips = {strip(self.pins[driver]), strip(self.pins[inputs[driver]])}
+        else:
+            if driver != "P" or circuit.signal_source(circuit.nodes["N1"]) != "P":
+                return
+            source_strips = {strip(self.pins[driver])}
         lead = circuit.strip_lead(feed)
-        source = self.pins["P"]
-        if lead and lead.hole[1] == source[1] == self.checked_hole[1] and strip(lead.fixed) == strip(source):
+        if (lead and lead.hole[1] == lead.fixed[1] == self.checked_hole[1]
+                and strip(lead.fixed) in source_strips):
             return lead.wire
 
     @property
