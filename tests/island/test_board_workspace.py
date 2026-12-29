@@ -92,6 +92,37 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_campaign_check_keeps_a_new_or_moving_wire_in_hand(self):
+        self.begin(1, wired=True)
+        g = self.g
+        wire = next(iter(g.wires))
+        for moving, panels in ((False, False), (True, True)):
+            with self.subTest(moving=moving, panels=panels):
+                if moving:
+                    g.selected = wire
+                    self.key(pg.K_F2)
+                    self.use(WIRE_ENDS[0].center)
+                    self.assertEqual(g.moving_wire, wire)
+                else:
+                    self.use(board.point(hole(0, 29, 0)))
+                source = g.start
+                self.assertIsNotNone(source)
+                self.assertEqual(self.ui.panels, panels)
+                unchanged = g.snapshot(), g.past.copy(), g.future.copy()
+                for action in (lambda: self.use(ui.CHECK.center), lambda: self.key(pg.K_RETURN)):
+                    action()
+                    self.assertEqual((g.mode, g.start, g.moving_wire), ("play", source, wire if moving else None))
+                    self.assertTrue(g.check_paused)
+                    self.assertIn("paused", g.input_message)
+                    self.assertEqual((g.snapshot(), g.past, g.future), unchanged)
+                self.key(pg.K_ESCAPE)
+                self.assertIsNone(g.start)
+                self.assertIsNone(g.moving_wire)
+                self.assertFalse(g.check_paused)
+                self.assertEqual((g.snapshot(), g.past, g.future), unchanged)
+        self.key(pg.K_RETURN, delay=.01)
+        self.assertEqual(g.mode, "flow")
+
     def test_optical_parallel_check_links_to_the_visible_read_only_comparison(self):
         self.begin(2)
         g = self.g

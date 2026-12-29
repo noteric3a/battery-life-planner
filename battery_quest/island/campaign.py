@@ -1053,7 +1053,7 @@ class Campaign(BoardEditor):
     @property
     def check_paused(self):
         """Wait for the tutorial player's jumper to be ready before checking."""
-        return super().check_paused or bool(self.dock and (self.start is not None or self.dock.needs_first_wire))
+        return super().check_paused or bool(self.dock and self.dock.needs_first_wire)
 
     @property
     def check_caption(self):
@@ -2285,6 +2285,8 @@ class Campaign(BoardEditor):
             return
         if self.moving_tip is not None:
             self.pause_for_probe(self.check_caption)
+            return
+        if self.pause_for_wire(self.check_caption):
             return
         self.c.targets.clear()
         if self.can_log_reading:
