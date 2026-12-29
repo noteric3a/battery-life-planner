@@ -1,5 +1,7 @@
 """Keep board and gate practice controls with the last painted Mini datasheet."""
 
+from unittest.mock import patch
+
 from battery_quest.island import gate_practice, island_guide
 from battery_quest.island.gate_focus import SHEET
 from tests.island.test_board_workspace import BoardWindowFixture, pg
@@ -9,6 +11,23 @@ class GateSheetHandoff(BoardWindowFixture):
     def frame(self, delay=.42):
         self.app.advance(delay)
         self.app.present(delay)
+
+    def test_d_flip_flop_rows_name_the_output_only_in_the_output_column(self):
+        self.begin(43, wired=True)
+        self.key(pg.K_F2)
+        self.use(SHEET.center)
+        self.assertEqual(self.g.mode, "sheet")
+        with patch.object(self.g.c, "text", wraps=self.g.c.text) as draw:
+            self.frame()
+        for suffix in ("0", "1"):
+            with self.subTest(chip=suffix):
+                function = f"Stores D{suffix} on Tick"
+                y, = (call.args[2] for call in draw.call_args_list if call.args[0] == function)
+                row = [(x, text) for text, x, top, *_ in (call.args for call in draw.call_args_list) if top == y
+                       and 108 <= x <= 532]
+                self.assertEqual(row, [
+                    (108, "D flip-flop"), (243, f"D{suffix}   Pin 1"), (447, f"Q{suffix}   Pin 2"), (532, function),
+                ])
 
     def test_memory_practice_waits_for_the_selected_row_to_paint(self):
         self.begin(43, wired=True)

@@ -1604,7 +1604,7 @@ def draw_datasheet(game):
             rect = pg.Rect(98, y, 614, height)
             if module.label == "D flip-flop":
                 d, q = module.pins
-                row = (f"D flip-flop    {q}", f"{d}   Pin 1", f"{q}   Pin 2", row[3])
+                row = (row[0], f"{d}   Pin 1", f"{q}   Pin 2", row[3])
             # Only Copy should restart the selected experiment.
             if module is not game.sheet_module:
                 c.targets.append((rect, partial(game.select_pin_demo, module)))
