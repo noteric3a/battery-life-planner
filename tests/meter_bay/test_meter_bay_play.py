@@ -19,7 +19,7 @@ from battery_quest.island.island_art import FOAM, point_out
 from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
-from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, bench_map, triple_t
+from battery_quest.meter_bay import bench_board, bench_instruments, bench_keys, bench_map, sensor_check, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
 from battery_quest.meter_bay.bench_demo import HIGH, TRY
@@ -154,6 +154,20 @@ class MeterBayPlay(unittest.TestCase):
         self.app.draw()
         self.dismiss_dialogue()
         return bay
+
+    def report_sensor_fault(self, *, finish=True):
+        """Complete the field report using a tap reading on the visible board."""
+        bay = self.game.bay
+        self.assertEqual(bay.screen, "sensor_check")
+        for name in ("B", "-"):
+            self.click(point(pad(name)))
+        self.click(sensor_check.LOG.center)
+        value = round(bay.sensor.bench.read().value, 2)
+        self.assertIn(value, (2.5, 3.75))
+        self.click(sensor_check.TAGS[0 if value > 2.5 else 1].center)
+        self.assertTrue(bay.sensor.tagged)
+        if finish:
+            self.click(sensor_check.LOG.center)
 
     def test_off_target_tips_leave_resistors_values_and_rail_contacts_clear(self):
         rig = LABS[7].rig
@@ -398,6 +412,7 @@ class MeterBayPlay(unittest.TestCase):
         self.assertIs(bay.displayed, s)
         self.assertEqual((s.settings(), s.history, s.previous, bay.hints), before)
         self.key(pg.K_KP1)
+        self.report_sensor_fault()
         self.assertEqual(bay.best[5], 3)
 
     def test_sensor_question_draws_its_answers_before_accepting_them(self):
@@ -449,10 +464,130 @@ class MeterBayPlay(unittest.TestCase):
         self.app.draw()
         self.assertEqual(self.game.hint_visit.lines, (s.lab.question.clue,))
         self.dismiss_dialogue()
-        self.key(pg.K_KP1)
+        # A batch of old notebook answers and Enter must stay with the painted notebook.
+        for key in (pg.K_KP1, pg.K_2, pg.K_3, pg.K_PLUS, pg.K_MINUS, pg.K_RETURN, pg.K_KP_ENTER):
+            for kind in (pg.KEYDOWN, pg.KEYUP):
+                self.app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+        self.assertEqual(bay.screen, "sensor_check")
+        self.assertIsNone(bay.sensor.drawn)
+        self.assertIsNone(bay.sensor.bench.red)
+        self.assertEqual(bay.sensor.note, "")
+        self.assertIsNone(bay.sensor.witness)
+        self.assertNotIn(5, bay.best)
+        self.report_sensor_fault()
         self.assertEqual((bay.screen, bay.best[5]), ("win", 3))
         self.assertEqual((s.settings(), s.history, s.previous, bay.hints), before)
         self.assertNotIn("last_choice", bay.drafts.completed[5])
+
+    def test_sensor_fixtures_show_the_same_parts_before_probing(self):
+        upper_fault = bench_board._mounts(sensor_check.rig("B"))
+        lower_fault = bench_board._mounts(sensor_check.rig("E"))
+        self.assertEqual(len(upper_fault), 4)
+        unknown = pg.image.tobytes(font(15, True).render("?", True, GOLD), "RGBA")
+        for a, b in zip(upper_fault, lower_fault, strict=True):
+            self.assertEqual((a.a, a.b, a.left, a.right, a.rect, a.name),
+                             (b.a, b.b, b.left, b.right, b.rect, b.name))
+            self.assertEqual(pg.image.tobytes(a.image, "RGBA"), pg.image.tobytes(b.image, "RGBA"))
+            self.assertEqual(pg.image.tobytes(a.label, "RGBA"), pg.image.tobytes(b.label, "RGBA"))
+        masked = [(part.a, part.b) for part in upper_fault if pg.image.tobytes(part.label, "RGBA") == unknown]
+        self.assertEqual(masked, [("B", "A"), ("E", "F")])
+
+    def test_sensor_settings_preserve_the_lifted_probe_and_block_queued_input(self):
+        bay = self.window_lab(5)
+        for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b,
+                    pg.K_RETURN, pg.K_RETURN, pg.K_1, pg.K_b, pg.K_MINUS, pg.K_r):
+            self.key(key)
+        app, field = self.app, bay.sensor
+        self.assertEqual((bay.screen, field.bench.moving), ("sensor_check", "red"))
+
+        def saved():
+            return field.bench.settings(), field.bench.moving, field.witness, bay.drafts.path.read_bytes()
+
+        before = saved()
+        self.assertFalse(app.settings["reduced_motion"])
+        self.key(pg.K_F10)
+        self.assertTrue(app.settings_open)
+        self.assertIsNotNone(app.settings_scene)
+        self.key(pg.K_SPACE)
+        self.assertTrue(app.settings["reduced_motion"])
+        self.assertTrue(bay.c.reduced_motion)
+        self.assertEqual(saved(), before)
+
+        for key in (pg.K_ESCAPE, pg.K_e, pg.K_RETURN, pg.K_KP_ENTER):
+            for kind in (pg.KEYDOWN, pg.KEYUP):
+                app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+        self.assertFalse(app.settings_open)
+        self.assertEqual(saved(), before)
+        self.assertNotIn(5, bay.best)
+
+        app.present(.018)
+        self.key(pg.K_e)
+        self.assertIsNone(field.bench.moving)
+        self.key(pg.K_RETURN)
+        self.assertEqual(field.witness, (pad("E"), pad("-")))
+        self.assertNotIn(5, bay.best)
+
+    def test_sensor_field_test_requires_diagnostic_evidence_and_separate_finish_after_resume(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bay = self.open_bay(directory)
+            bay.path.write_text(json.dumps(dict.fromkeys(range(1, 5), 3)))
+            bay = self.open_bay(directory)
+            self.click_stop(5)
+            self.app.draw()
+            self.dismiss_dialogue()
+            for key in (pg.K_a, pg.K_MINUS, pg.K_RETURN, pg.K_RETURN, pg.K_TAB, pg.K_b, pg.K_RETURN,
+                        pg.K_RETURN, pg.K_2):
+                self.key(key)
+            old_question = bay.drafts.entries[5]
+            self.assertEqual((old_question["phase"], old_question["last_choice"]), ("question", 1))
+            self.assertNotIn("field_test", old_question)
+            bay = self.open_bay(directory)
+            self.click_stop(5)
+            self.assertEqual((bay.screen, bay.last_choice, bay.current), ("question", 1, 5))
+            self.assertEqual(bay.drafts.entries[5], old_question)
+            self.app.draw()
+
+            with patch.object(sensor_check, "choice", return_value="E"):
+                self.key(pg.K_1)
+            field = bay.sensor
+            for key in (pg.K_PLUS, pg.K_MINUS, pg.K_RETURN, pg.K_1, pg.K_2):
+                self.key(key)
+            self.assertEqual(field.bench.read().value, 5)
+            self.assertIsNone(field.witness)
+            self.assertNotIn(5, bay.best)
+
+            self.key(pg.K_BACKSPACE)
+            spare_e = hole(0, 15, 9)
+            self.click(point(spare_e))
+            self.click(point(pad("B")))
+            self.assertEqual((field.bench.red, field.bench.black), (spare_e, pad("B")))
+            self.assertAlmostEqual(field.bench.read().value, 1.25)
+            self.click(sensor_check.SWAP.center)
+            self.assertAlmostEqual(field.bench.read().value, -1.25)
+            self.key(pg.K_RETURN)
+            self.assertEqual(field.witness, (pad("B"), spare_e))
+            self.key(pg.K_1)
+            self.assertFalse(field.tagged)
+
+            for key in (pg.K_2, pg.K_RETURN, pg.K_KP_ENTER):
+                for kind in (pg.KEYDOWN, pg.KEYUP):
+                    self.app.event(pg.event.Event(kind, key=key, mod=0, repeat=False))
+            self.assertTrue(field.tagged)
+            self.assertEqual(bay.screen, "sensor_check")
+            self.assertNotIn(5, bay.best)
+            self.click(sensor_check.MAP.center)
+            bay = self.open_bay(directory)
+            self.assertEqual((self.game.mode, bay.current), ("map", 5))
+            self.assertIn("Finish", bay.resume_info(5).action)
+            self.click_stop(5)
+            self.assertEqual(bay.screen, "sensor_check")
+            self.assertEqual(bay.sensor.witness, (pad("B"), spare_e))
+            self.assertTrue(bay.sensor.tagged)
+            self.assertEqual(bay.session.history, ["5.00 V", "1.25 V"])
+            self.assertEqual(bay.drafts.entries[5]["steps"], old_question["steps"])
+            self.click(sensor_check.LOG.center)
+            self.assertEqual((bay.screen, bay.best[5], bay.current), ("win", 3, 6))
+            self.assertEqual(json.loads(bay.path.read_text())["5"], 3)
 
     def test_scope_inspect_waits_for_the_bench_and_reveals_first_mark_controls(self):
         for steady in (False, True):
@@ -538,6 +673,7 @@ class MeterBayPlay(unittest.TestCase):
         self.assertEqual((bay.last_choice, bay.session.message), (1, clue))
         self.assertEqual((bay.session.settings(), bay.session.history, bay.hints), before)
         self.key(pg.K_1)
+        self.report_sensor_fault()
         self.assertEqual(bay.best[5], 3)
         self.assertIsNone(bay.last_choice)
         self.assertNotIn("last_choice", bay.drafts.completed[5])
@@ -3532,8 +3668,8 @@ class MeterBayPlay(unittest.TestCase):
         self.key(pg.K_RETURN)
         self.assertEqual((bay.screen, bay.number), ("bench", 2))
 
-    def test_failed_score_save_preserves_the_quiz_until_retry(self):
-        """Keep the quiz draft until the winning score reaches disk."""
+    def test_failed_score_save_preserves_the_sensor_report_until_retry(self):
+        """Keep the notebook and field report until the winning score reaches disk."""
         with tempfile.TemporaryDirectory() as directory:
             bay = self.open_bay(directory)
             bay.path.write_text(json.dumps(dict.fromkeys(range(1, 5), 3)))
@@ -3546,6 +3682,8 @@ class MeterBayPlay(unittest.TestCase):
                 self.click(LOG_OR_NEXT)
                 self.click(LOG_OR_NEXT)
             history = bay.session.history
+            self.click((336, 420))
+            self.report_sensor_fault(finish=False)
             saved = bay.drafts.path.read_bytes()
             replace = Path.replace
 
@@ -3556,15 +3694,16 @@ class MeterBayPlay(unittest.TestCase):
                 return replace(path, target)
 
             with patch.object(Path, "replace", fail_score):
-                self.click((336, 420))
+                self.click(sensor_check.LOG.center)
                 self.assertTrue(bay.save_error)
                 self.click((45, 325))
                 self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
                 self.assertEqual(bay.drafts.path.read_bytes(), saved)
                 bay = self.open_bay(directory)
                 self.click_stop(5)
-                self.assertEqual((bay.screen, bay.session.history, bay.rating), ("question", history, 2))
-                self.click((336, 420))
+                self.assertEqual((bay.screen, bay.session.history, bay.rating), ("sensor_check", history, 2))
+                self.assertTrue(bay.sensor.tagged)
+                self.click(sensor_check.LOG.center)
             start = bay.win_started
             self.click((870, 717))
             self.assertFalse(bay.save_error)
@@ -4107,6 +4246,8 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertTrue(session.message)
                     self.assertNotIn(number, bay.best)
                     self.click((336 + 304 * answer, 420))
+                    if number == sensor_check.LEVEL:
+                        self.report_sensor_fault()
                 self.assertEqual((bay.screen, bay.best.get(number)), ("win", 3))
                 self.assertFalse(bay.save_error)
                 self.click((790, 618))

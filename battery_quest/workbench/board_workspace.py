@@ -380,6 +380,8 @@ class BoardWorkspace:
         game = app.campaign
         if game.entry or game.travel or game.star_book or game.hint_visit:
             return False
+        if game.mode == "bay" and game.bay.screen == "sensor_check":
+            return game.drawn_mode == "bay" and game.bay.sensor.drawn == game.bay.sensor.phase
         owner = game.sandbox if game.mode == "sandbox" else game
         return self.practice_open(owner) and owner.drawn_mode == owner.mode
 

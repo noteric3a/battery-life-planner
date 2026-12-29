@@ -90,7 +90,7 @@ class Mount:
 @cache
 def _mounts(rig):
     parts = [
-        _mount(a, b, value, hidden=rig.hidden and i == len(rig.resistors) - 1)
+        _mount(a, b, value, hidden=i in rig.hidden)
         for i, (a, b, value) in enumerate(rig.resistors)
     ]
     if rig.capacitor:

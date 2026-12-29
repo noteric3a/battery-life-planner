@@ -8,7 +8,7 @@ from battery_quest.meter_bay.bench_lessons import LABS
 from battery_quest.meter_bay.bench_session import MODE_NAMES, SCALES, Experiment
 
 
-def _probe(value):
+def restore_probe(value):
     """Restore a tip only if its saved hole belongs to the lab board."""
     if value is None:
         return None
@@ -31,7 +31,7 @@ def _apply(s, row):
         raise ValueError("Invalid time scale")
     if type(hz) is not int or hz not in ((100, 2000) if s.task.hz else (s.rig.hz,)):
         raise ValueError("Invalid frequency")
-    s.red, s.black = _probe(row["red"]), _probe(row["black"])
+    s.red, s.black = restore_probe(row["red"]), restore_probe(row["black"])
     if s.black and (not s.red or s.red == s.black):
         raise ValueError("Invalid pair of probes")
     s.linked, s.powered = row["linked"], row["powered"]
@@ -148,12 +148,16 @@ class LabDrafts:
         record = self.entries.get(number) or self.completed.get(number)
         return bool(record) and any(step["tried_hint"] for step in record["steps"])
 
-    def save(self, s, screen):
+    def save(self, s, screen, *, field_test=None):
         """Keep changed attempts and omit untouched instrument settings."""
         if screen == "win":
             return
-        phase = "question" if screen == "question" else "logged" if s.logged else "bench"
+        phase = "question" if screen in ("question", "sensor_check") else "logged" if s.logged else "bench"
         record = snapshot(s, phase)
+        if field_test is not None:
+            record["field_test"] = field_test
+            if screen == "sensor_check":
+                record["field_test_open"] = True
         if not (s.previous or s.logged or record["steps"][-1] != s.initial):
             record = None
         save_attempt(self, s.number, record)

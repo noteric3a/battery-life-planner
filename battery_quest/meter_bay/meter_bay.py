@@ -22,7 +22,7 @@ from battery_quest.island.island_progress import record_win, retry_save
 from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
-from battery_quest.meter_bay import bench_keys, field_guide_art, rooftop, triple_t
+from battery_quest.meter_bay import bench_keys, field_guide_art, rooftop, sensor_check, triple_t
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
@@ -109,7 +109,15 @@ class LabResume:
         tips = f"Now   Red {red}    Black {black}" if s.red else "No probes placed"
         if s.frozen and not s.logged:
             tips = f"Frozen   Red {red}    Black {black}"
-        if s.last_choice is not None:
+        field = (sensor_check.SensorCheck.from_record(record.get("field_test"))
+                 if n == sensor_check.LEVEL and screen == "question" and record.get("field_test_open") is True
+                 else None)
+        if field:
+            progress = "Field test"
+            latest = "Test recorded" if field.witness else ""
+            current = tips = ""
+            action = "Finish the level." if field.tagged else "Find the sensor that reads high."
+        elif s.last_choice is not None:
             q = s.lab.question
             action = f"Last try   {q.options[s.last_choice]}   •   {q.prompt}"
         elif screen == "question":
@@ -187,6 +195,7 @@ class MeterBay:
         self.reviewing = None
         self.screen = "bench"
         self.bench_cover = None
+        self.sensor = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -267,7 +276,9 @@ class MeterBay:
         self.reviewing = self.scope_cursor = self.scope_anchor = None
         self.session.cancel_move()
         if self.screen != "win":
-            self.drafts.save(self.session, self.screen)
+            if self.sensor:
+                self.sensor.bench.cancel_move()
+            self.save_attempt()
         self.game.mode = "map"
         self.game.visit(3)
         if self.focus == self.number and (tip or self.number in self.drafts.entries or self.drafts.error):
@@ -303,8 +314,10 @@ class MeterBay:
                 del self.session.history[self.session.index :]
                 self.session.message = ""
                 self.session.show_reference = True
+                self.sensor = None
             return
         self.number = n
+        self.sensor = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -312,6 +325,11 @@ class MeterBay:
             self.drafts.save(self.session, self.screen)
         else:
             self.session, self.screen = self.drafts.open(n)
+            if n == sensor_check.LEVEL and self.session.logged:
+                record = self.drafts.entries.get(n, {})
+                self.sensor = sensor_check.SensorCheck.from_record(record.get("field_test"))
+                if self.sensor and self.screen == "question" and record.get("field_test_open") is True:
+                    self.screen = "sensor_check"
         self.indication = None
         if restart or n not in self.drafts.entries:
             if self.session.lab.meter_intro:
@@ -433,11 +451,30 @@ class MeterBay:
         self.c.press((336 + 304 * i, 420))
         if question.answer == i:
             self.session.last_choice = None
-            self.win()
+            if self.number == sensor_check.LEVEL:
+                if self.sensor is None:
+                    self.sensor = sensor_check.SensorCheck()
+                self.sensor.drawn = None
+                self.screen = "sensor_check"
+                self.game.drawn_mode = None
+                self.c.targets.clear()
+            else:
+                self.win()
             return
         self.session.last_choice = i
         self.session.message = question.clue
         self.speak("Try again", question.clue)
+
+    def finish_sensor(self):
+        """Sign off on a recorded diagnosis through the visible Finish action."""
+        if self.screen == "sensor_check" and self.sensor.tagged:
+            self.win()
+            self.c.targets.clear()
+
+    def save_attempt(self):
+        """Store a separate field-test setup, keeping the original notebook unchanged."""
+        field = self.sensor.capture() if self.sensor else None
+        self.drafts.save(self.session, self.screen, field_test=field)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -743,13 +780,16 @@ class MeterBay:
             return  # Wait for the visit to capture the updated screen.
         if self.blocks_unseen_bench(event):
             return
-        self._handle_event(event)
+        if self.screen == "sensor_check":
+            self.sensor.event(self, event)
+        else:
+            self._handle_event(event)
         if not self.session.next_tip:
             self.aim.clear()
         if self.screen == "bench" and not self.held_scope:
             self.scope_anchor = self.scope_cursor = None
         if self.game.mode == "bay" and self.screen != "win" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
-            self.drafts.save(self.session, self.screen)
+            self.save_attempt()
 
     def _handle_event(self, event):
         """Route keyboard and pointer input to the current lab screen."""
@@ -845,6 +885,9 @@ class MeterBay:
         self.painted_scope = None
         if self.screen == "win":
             self.draw_win()
+            return
+        if self.screen == "sensor_check":
+            self.sensor.draw(self)
             return
         if self.screen in ("guide", "question"):
             if self.screen == "guide":

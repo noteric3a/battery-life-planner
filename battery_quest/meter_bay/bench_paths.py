@@ -49,7 +49,7 @@ def resistance_note(s, reading):
         return "Both branches join the same two points. Together they give less resistance than either branch alone."
     part = groups[0][0]
     a, b, _ = s.rig.resistors[part]
-    if s.rig.hidden and part == len(s.rig.resistors) - 1:
+    if part in s.rig.hidden:
         return "The meter reaches just the mystery part. Read its unit carefully before logging the value."
     return f"Only the resistor between {a} and {b} carries test current. Swap the tips and the resistance stays the same."
 
