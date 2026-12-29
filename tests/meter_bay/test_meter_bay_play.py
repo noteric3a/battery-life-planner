@@ -2922,6 +2922,50 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertEqual(bay.session.hints, 0)
                     self.click((64, 38))
 
+    def test_return_trip_declined_log_explains_the_requested_direction(self):
+        bay = self.start_lab(13)
+        directory = bay.path.parent
+        bay.path.write_text(json.dumps(bay.best), encoding="utf-8")
+        for name in "AC":
+            self.click(point(pad(name)))
+        self.click(LOG_OR_NEXT)
+        self.click(LOG_OR_NEXT)
+        for key in (pg.K_p, pg.K_3, pg.K_l):
+            self.key(key)
+        ground = hole(0, pad("-")[2] - 1, pad("-")[3])
+        self.click(point(ground))
+        self.click(point(pad("C")))
+        self.key(pg.K_p)
+        s = bay.session
+        self.assertEqual(s.history, ["5.00 V"])
+        self.assertFalse(s.read().error)
+        self.assertEqual(s.read().value, -2.5)
+        before = s.settings(), s.history[:], s.hints
+        cue = "This log needs current entering red."
+        self.assertIn("Current enters black", self.bench_note())
+        self.assertNotIn(cue, self.bench_note())
+        self.key(pg.K_RETURN)
+        self.assertIn(cue, self.bench_note())
+        self.assertEqual((s.settings(), s.history, s.hints), before)
+        self.assertFalse(s.logged)
+
+        bay = self.open_bay(directory)
+        self.click_stop(13)
+        s = bay.session
+        self.assertEqual((s.settings(), s.history, s.hints), before)
+        self.assertEqual(s.read().value, -2.5)
+        self.assertNotIn(cue, self.bench_note())
+        self.click(LOG_OR_NEXT)
+        self.assertIn(cue, self.bench_note())
+        self.assertIn("Power down", s.message)
+        self.assertEqual((s.settings(), s.history, s.hints), before)
+        for key in (pg.K_p, pg.K_s, pg.K_p):
+            self.key(key)
+        self.click(LOG_OR_NEXT)
+        self.assertEqual((s.red, s.black), (pad("C"), ground))
+        self.assertEqual(s.history, ["5.00 V", "2.50 mA"])
+        self.assertEqual(s.hints, 0)
+
     def test_wide_resistance_setup_points_to_meter_after_the_supply_is_off(self):
         bay = self.window_lab(10)
         app, s = self.app, bay.session
