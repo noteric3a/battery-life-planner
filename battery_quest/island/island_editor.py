@@ -388,6 +388,7 @@ class BoardEditor:
     case_wire_button = pg.Rect(953, 718, 296, 40)
     drag_threshold_sq = 5**2
     input_y = 514
+    allow_marked_input = False
 
     def __init__(self):
         """Initialize the board viewport, editing tools and transient feedback state."""
@@ -1876,7 +1877,7 @@ class BoardEditor:
             return "Place the probe or press Esc."
         if self.selected:
             return "Press Esc to deselect the wire."
-        if self.wire_marker:
+        if self.wire_marker and not self.allow_marked_input:
             return "Fix the marked wire first."
         if self.view.pan_button or self.view.space:
             return "Stop panning to use the inputs."

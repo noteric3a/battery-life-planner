@@ -1402,6 +1402,8 @@ class BoardWorkspace:
             detail = "Find either end below. Remove wire keeps both probes in place."
         elif g.wire_marker and not g.dock:
             detail = g.indication[2]
+        elif not sandbox and g.mooring_reading and not (g.start or g.selected or self.drawer):
+            detail = g.mooring_reading.summary
         elif not sandbox and g.guided_gap and not (g.alert or g.selected or g.moving_wire) and any(
                 rect == GAP_BUTTONS[0] for rect, _ in c.targets):
             detail = "Use Find below to locate a contact. " + g.gap_instruction()

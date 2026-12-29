@@ -19,7 +19,7 @@ from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_diagnosis import SelectorDiagnosis
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
-from battery_quest.island import message_receiver, rescue_clock, sensor_sampler, switch_control, tag_reader
+from battery_quest.island import message_receiver, mooring_harness, rescue_clock, sensor_sampler, switch_control, tag_reader
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -260,6 +260,7 @@ class Campaign(BoardEditor):
         self.ferry_resume = ferry_resume
         self.sandbox_return = None
         self._logic_check = None
+        self.mooring_reading = None
         self.enable_clue = None
         self.power_clue = None
         if sandbox_entry and self.path.with_name("sandbox.json").is_file():
@@ -582,7 +583,7 @@ class Campaign(BoardEditor):
             if i not in self.best:
                 self.tell(self.open_selector)
             return
-        if i == 29:
+        if i == mooring_harness.STOP:
             self.seed_mooring()
         if i not in self.best:
             if difficulty(i) == "Super hard":
@@ -619,12 +620,13 @@ class Campaign(BoardEditor):
                 self.mode = "rescue_clock"
                 self.drawn_mode = None
 
-    def seed_mooring(self):
-        """Load the partly working warning circuit with a single missing control lead."""
+    def seed_mooring(self, *, crossed=True):
+        """Start with one crossed feed. The original open harness also remains repairable."""
         self.slots = list(MOORING_REPAIR.slots)
-        self.wires = MOORING_REPAIR.wires(self.level)
+        self.wires, tied = mooring_harness.starter(self.level, crossed=crossed)
+        self.bits.update({rope: int(rope == tied) for rope in mooring_harness.ROPE_SIGNALS})
         self.update()
-        self.message = MOORING_REPAIR.symptom
+        self.message = mooring_harness.START_NOTE if crossed else MOORING_REPAIR.symptom
 
     def tell(self, after=None, kind="intro"):
         """Play a story scene and continue with the supplied action when it ends."""
@@ -757,6 +759,7 @@ class Campaign(BoardEditor):
         self.edit_tick_at = None
         self.checked_hole = None
         self._logic_check = None
+        self.mooring_reading = None
         self.pier_checked = False
         self.launch_repair_target = None
         super().reset_tools(keep_inspection=keep_inspection)
@@ -1189,6 +1192,7 @@ class Campaign(BoardEditor):
 
     def update(self, edited=True, *, restoring=False):
         """Rebuild the electrical model and recover the observations for this wiring."""
+        self.mooring_reading = None
         if self.wire_shapes:
             self.wire_shapes = wire_shape_store.prune(self.wire_shapes, self.wires, self.pages)
         self.switch_located = False
@@ -1934,8 +1938,9 @@ class Campaign(BoardEditor):
         if self.input_pause:
             return ()
         if (self.mode == self.drawn_mode == "play" and self.tips is None and self.alert
-                and self.indication and self.marked_case and self.circuit.program_fault):
-            # Keep the input available while comparing the checked program's two outputs.
+                and self.indication and self.marked_case
+                and (self.circuit.program_fault or self.allow_marked_input)):
+            # These live tests can change inputs while a checked result is marked.
             return gate_buttons(self)
         if self.can_inspect and not self.circuit.bare_leds and not self.circuit.short:
             if (self.testable_logic or self.circuit.enable_fault or self.circuit.open_gate_path(self.live)
@@ -1960,6 +1965,7 @@ class Campaign(BoardEditor):
 
     def inputs_changed(self):
         """Clear feedback from the previous live input setting."""
+        self.mooring_reading = None
         self.short_result = None
         # Tick and a switch can arrive before the same paint. Keep the sample for replay.
         self.tick_pulse_at = None
@@ -2255,6 +2261,8 @@ class Campaign(BoardEditor):
         if self.dock and self.dock.guide_open_path():
             self.pier_checked = bool(self.alert and self.indication)
             return
+        if self.number == mooring_harness.STOP and self.show_mooring_test(case):
+            return
         self.pier_fix = pier_repair(self.number, self.circuit)
         if self.pier_fix:
             self.reset_tools()
@@ -2314,6 +2322,29 @@ class Campaign(BoardEditor):
             self.message = practice.lines[0]
             self._logic_check = LogicCheck(practice.summary, practice.advice)
             self.describe_logic_marker(target)
+
+    def show_mooring_test(self, case):
+        """Compare the chosen live setting before pointing to a crossed receiver feed."""
+        if not self.circuit.rows:
+            return False
+        row = self.circuit.rows[int(case.inputs, 2)] if case is not None else self.live
+        reading = mooring_harness.trace(self.circuit, row)
+        if reading is None:
+            return False
+        self.reset_tools()
+        self.mooring_reading = reading
+        self.message = reading.summary
+        if not reading.agrees:
+            self.alert = True
+            self.checked_hole = reading.loose
+            self.indicate(reading.loose, "Keep N1 seated. Move the other end of the marked lead.",
+                          wire=reading.wire, case=self.circuit.failed_cases[row.inputs])
+        return True
+
+    @property
+    def allow_marked_input(self):
+        """Let players compare another rope setting with the tested feed still marked."""
+        return self.mooring_reading is not None
 
     def describe_logic_marker(self, target):
         """Keep the active marker and use the same clue when following the other end."""
