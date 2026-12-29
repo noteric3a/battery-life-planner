@@ -76,7 +76,8 @@ from battery_quest.island import (
     extractor_station, feeder_station, ferry_lantern_goal, mooring_harness, optical_bench, part_picker, radio_scanner,
     reef_check, replay_gates, rescue_clock,
 )
-from battery_quest.island import parcel_sorter, selector_xray, switch_control
+from battery_quest.island import parcel_sorter, scale_bench, selector_xray, switch_control
+from battery_quest.island.scale_circuit import BALANCE_BRIDGE
 from battery_quest.meter_bay import (
     bench_keys, cargo_camera, filter_tuning, power_audit, receiver_calibration, recorder_feed, sensor_cartridge,
     sensor_check,
@@ -4380,6 +4381,8 @@ class Run:
             self.resume_tag_reader()
         if i == parcel_sorter.SPLIT_CHANNEL:
             self.play_parcel_sorter()
+        if i == BALANCE_BRIDGE:
+            self.play_scale_bench()
         if i == 6:
             # Take the optional route using the same highlighted key a player sees.
             self.click(RESULT_KEYS[pg.K_DOWN].center, 1.25)
@@ -4449,6 +4452,80 @@ class Run:
         self.window_click(rescue_clock.ACTION.center, .95, .55)
         assert g.mode == "win" and g.best[rescue_clock.STOP] == expected_grade
         assert build == (g.snapshot(), g.bits, g.stage, g.hints)
+
+    def play_scale_bench(self):
+        """Let the same empty reading lead to two different cargo diagnoses."""
+        g = self.g
+        assert g.mode == "win" and g.best[g.number] == 3 and score_visible(g)
+        files = g.path, g.drafts.path
+
+        def saved_result():
+            return (g.snapshot(), g.best.copy(), g.rating, g.stage, g.measured, g.hints, tuple(g.tips or ()),
+                    tuple(path.read_bytes() if path.exists() else None for path in files))
+
+        before = saved_result()
+        bonus = next(button for button in g.victory_buttons() if button.label.startswith("Try scale bench"))
+        self.video.mark("Scale bench • Compare two scales before choosing a repair")
+        self.window_click(bonus.rect.center, 1.85, .65)
+        scene = g.scale_bench
+        assert g.mode == "scale_bench" and scene.job == 0
+        reference = scene.scale.reference_dock
+        fault = 1 - reference
+
+        def log_posts(red, black):
+            self.window_click(scene.post_rect(red).center, .4, .3)
+            self.window_click(scene.post_rect(black).center, .85, .35)
+            self.window_click(scale_bench.PRIMARY.center, 1.05, .36)
+
+        for dock in (0, 1):
+            self.window_click(scale_bench.DOCKS[dock].center, .5, .4)
+            red, black = (1, 0) if dock == reference else (0, 1)
+            log_posts(red, black)
+            assert math.isclose(scene.bench.difference(False), 0, abs_tol=1e-9)
+        self.window_click(scale_bench.CHOOSE[fault].center, 2.15, .55)
+        assert scene.phase == "measure" and scene.feedback.endswith("?")
+        for dock, expected in ((fault, 0), (reference, -.11)):
+            self.window_click(scale_bench.DOCKS[dock].center, .45, .35)
+            self.window_click(scale_bench.CARGO.center, 1.3, .45)
+            assert round(scene.bench.reading, 2) == expected
+            self.window_click(scale_bench.PRIMARY.center, .95, .36)
+        self.wait(1.25)
+        self.window_click(scale_bench.CHOOSE[fault].center, 1.15, .5)
+        assert scene.phase == "repair" and scene.replacement is None
+        self.window_click(scale_bench.REPLACEMENTS[2].center, .6, .36)
+        self.window_click(scale_bench.PRIMARY.center, 2.2, .5)
+        assert scene.phase == "repair" and tuple(round(abs(v), 2) for v in scene.receipt) == (0, 2.05)
+        self.window_click(scale_bench.REPLACEMENTS[0].center, .7, .46)
+        self.window_click(scale_bench.EMPTY.center, .55, .33)
+        self.window_click(scale_bench.PRIMARY.center, 2.2, .47)
+        assert scene.phase == "passed" and not scene.bench.loaded
+        assert tuple(round(abs(v), 2) for v in scene.receipt) == (0, .11)
+
+        self.video.mark("Scale bench • Find the taps on the next work order")
+        first_posts = tuple(scene.post_rect(i).center for i in range(3))
+        self.window_click(scale_bench.PRIMARY.center, 1.25, .48)
+        assert scene.job == 1 and scene.phase == "measure"
+        assert first_posts != tuple(scene.post_rect(i).center for i in range(3))
+        self.window_click(scale_bench.DOCKS[reference].center, .5, .35)
+        self.window_click(scale_bench.CARGO.center, .65, .4)
+        log_posts(1, 0)
+        assert round(scene.bench.reading, 2) == -2.05
+        self.window_click(scale_bench.DOCKS[fault].center, .5, .42)
+        self.window_click(scale_bench.CARGO.center, .65, .4)
+        log_posts(0, 2)
+        assert scene.bench.difference(True) is None
+        self.key(pg.K_r)
+        self.wait(.35)
+        self.window_click(scene.post_rect(1).center, .85, .34)
+        self.window_click(scale_bench.PRIMARY.center, 1.7, .48)
+        assert round(scene.bench.difference(True), 2) == .11
+        self.window_click(scale_bench.CHOOSE[reference].center, .85, .48)
+        assert scene.phase == "repair" and scene.replacement is None
+        self.window_click(scale_bench.REPLACEMENTS[0].center, .65, .44)
+        self.window_click(scale_bench.PRIMARY.center, 2.05, .48)
+        assert scene.phase == "passed" and tuple(round(abs(v), 2) for v in scene.receipt) == (0, .11)
+        self.window_click(scale_bench.PRIMARY.center, 1.25, .55)
+        assert g.mode == "win" and g.scale_bench is None and saved_result() == before
 
     def play_parcel_sorter(self):
         """Retry a real wrong arrival, then send a parcel to each bay."""
