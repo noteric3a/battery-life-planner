@@ -2379,7 +2379,7 @@ class Campaign(BoardEditor):
                 self.message += " " + self.enable_clue.advice
             elif self.circuit.missing_feed == "-":
                 self.message = f"{rail_name(target)} has no supply. Check the enable signal."
-            elif not self.enable_clue.unwired:
+            else:
                 self.message += " Check the enable signal."
             self.describe_logic_marker(target)
         elif target and (practice := rail_at(self, target)):
