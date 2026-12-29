@@ -2,6 +2,7 @@
 
 from unittest.mock import patch
 
+from battery_quest.common import board_text
 from battery_quest.common.wiring import hole
 from battery_quest.island.gate_display import gate_phase
 from battery_quest.island.gate_focus import PRACTICE
@@ -111,6 +112,37 @@ class MemoryReadoutChecks(BoardWindowFixture):
         self.assertIn("Q0=1", labels)
         self.assertEqual(g.memory_value(g.bits), 3)
         self.assertIsNone(g.next_memory)
+
+    def test_header_points_to_open_gate_input_before_the_clock_pin(self):
+        self.begin(18)
+        g = self.g
+        for start, end in (("PWR", "+"), ("N+", "+"), ("N-", "-")):
+            for pin in (start, end):
+                self.use(board.point(g.pins[pin]))
+        self.key(pg.K_RETURN)
+        self.assertEqual((g.circuit.floating_input, g.missing_data), ("N1", "D0"))
+        self.assertEqual(g.repair_socket, g.pins["N1"])
+
+        def header():
+            with (
+                patch.object(g.c, "text", wraps=g.c.text) as ordinary,
+                patch.object(board_text, "show", wraps=board_text.show) as fitted,
+            ):
+                self.frame(.03)
+            return (
+                [call.args[0] for call in ordinary.call_args_list if call.args[1:3] == (955, 559)]
+                + [call.args[2] for call in fitted.call_args_list if tuple(call.args[1]) == (955, 557, 296, 23)]
+            )
+
+        self.assertEqual(header(), ["No signal at N1. Wire this input."])
+        for pin in ("A", "N1"):
+            self.use(board.point(g.pins[pin]))
+        self.assertEqual((g.circuit.floating_input, g.missing_data), ("D0", "D0"))
+        self.assertEqual(header(), ["Tick paused. No signal at D0."])
+        before = g.bits.copy()
+        self.key(pg.K_t)
+        self.assertEqual(g.bits, before)
+        self.assertIsNotNone(g.blocked_tick_at)
 
     def test_unpowered_gate_is_not_mistaken_for_an_unwired_pin(self):
         self.begin(44)
