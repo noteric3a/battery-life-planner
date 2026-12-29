@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pygame as pg
 
+from battery_quest.common.console import WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island import (
@@ -1421,6 +1422,40 @@ class GateDisplayTests(unittest.TestCase):
         self.assertIn("C Away", reports())
         self.assertFalse(g.is_lit("L"))
         self.assertEqual(gate_values(g, gate), ((0, 1), (True, True)))
+
+    def test_flag_goal_shows_the_current_height_on_the_first_frame(self):
+        g = self.g
+        self.mounted(34, "NOT")
+        board_state = g.snapshot(), g.bits.copy(), g.hints, len(g.past)
+        pole = pg.Rect(998, 227, 48, 66)
+
+        def frame(raised, lit, delay=0):
+            art = self.frame(pole, delay)
+            self.assertEqual(g.preview.bits["B"], int(raised))
+            self.assertEqual(g.preview.outputs["L"], lit)
+            for height, y in ((True, 234), (False, 273)):
+                stripe = g.c.screen.get_at((1040, y)) == pg.Color(WHITE)
+                self.assertEqual(stripe, height == raised)
+            return art
+
+        for still in (False, True):
+            g.c.reduced_motion = still
+            g.problem()
+            frame(False, "0")
+            self.key(pg.K_KP2)
+            moving = frame(True, "1")
+            self.assertEqual(moving == frame(True, "1", .31), still)
+            self.key(pg.K_2)
+            frame(False, "0")
+            self.key(pg.K_KP2)
+            frame(True, "1")
+            self.key(pg.K_2)
+            self.key(pg.K_2)
+            frame(True, "1")
+            self.player.click((1024, 389))
+            frame(True, "0")
+            self.key(pg.K_ESCAPE)
+            self.assertEqual((g.snapshot(), g.bits, g.hints, len(g.past)), board_state)
 
     def test_storm_lesson_keeps_the_calls_when_enable_is_open(self):
         g = self.g
