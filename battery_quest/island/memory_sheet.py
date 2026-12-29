@@ -6,17 +6,75 @@ import pygame as pg
 
 from battery_quest.common import board_buttons
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
+from battery_quest.island import rescue_clock
 from battery_quest.island.bit_trace import draw_bit
 from battery_quest.island.clock_art import control
 from battery_quest.island.gate_display import TRACE, capture_phase, moving_bit, storage_cell
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
-from battery_quest.island.island_pinout import PRINT, RUBY
+from battery_quest.island.island_parts import ordered_lamps, pixel_part
+from battery_quest.island.island_pinout import PAPER, PRINT, RUBY
 from battery_quest.island.island_pulse import CLOCK_RISE, LOW_TRACE, clock_wave
 from battery_quest.island.island_sheet import draw_memory_result, flip_pin, has_board_view, practice_setup
 
 
 BOTTOM = 693
 WIDTH = 59
+FULL_REFERENCE = pg.Rect(760, 43, 254, 48)
+PART_PRACTICE = pg.Rect(541, 34, 221, 45)
+FOCUSED_FLIP = pg.Rect(142, 508, 251, 70)
+FOCUSED_TICK = pg.Rect(520, 508, 240, 70)
+FOCUSED_CLOCK = pg.Rect(922, 634, 245, 48)
+
+
+def focus_available(game):
+    """Offer this introduction from Freeze Frame's lesson."""
+    return (game.number == rescue_clock.STOP and game.sheet_return == "lesson"
+            and game.sheet_module.label == "D flip-flop")
+
+
+def draw_focus(game):
+    """Put the existing practice cell, two controls, and its lamp in one view."""
+    c, module = game.c, game.sheet_module
+    d, q = module.pins
+    step = game.pin_steps[-1]
+    age = None if c.reduced_motion else game.now - game.pin_started
+    tick_age = None if c.reduced_motion or game.pin_tick_at is None else game.time - game.pin_tick_at
+    c.board_buttons = True
+    c.box((65, 22, 1150, 740), PAPER)
+    c.box((65, 22, 1150, 8), RUBY)
+    c.text("DATASHEET", 98, 49, 19, RUBY, True)
+    c.text(module.label, 97, 86, 36, PRINT)
+    control(c, FULL_REFERENCE, "Full datasheet", game.toggle_sheet_practice, "D", FOAM)
+    control(c, pg.Rect(1031, 43, 150, 48), "Back", game.back, "Esc", TILE, 24)
+    c.box((98, 157, 1084, 540), DEEP, EDGE)
+    c.text("Practice", 132, 186, 25, MINT, True)
+
+    for x, label, bit in ((267, d + " input", step.data), (1013, q + " stored", step.saved)):
+        c.box((x - 121, 273, 242, 190), SEA, TRACE[bit])
+        center(c, label, (x, 315), 34, WHITE)
+        center(c, bit, (x, 388), 50, TRACE[bit], True)
+
+    chip_graphic = pg.Surface((254, 88), pg.SRCALPHA)
+    storage_cell(chip_graphic, (127, 44), (0, 44), (253, 44), (step.data, step.saved), capture_phase(tick_age),
+                 large=True, inspector=True)
+    if step.action == "Change" and age is not None and age < .28:
+        moving_bit(chip_graphic, ((2, 44), (91, 44)), step.data, age / .28, size=5)
+    c.screen.blit(pg.transform.scale_by(chip_graphic, 2), (386, 300))
+    pg.draw.lines(c.screen, FOAM, False, ((604, 432), (604, 476), (640, 476), (640, 508)), 3)
+    clock_wave(c.screen, (655, 440, 72, 38), tick_age)
+
+    differs = step.data != step.saved
+    control(c, FOCUSED_FLIP, f"Flip {d}", partial(flip_pin, game, module, 1), "1", TILE if differs else MINT, 32)
+    control(c, FOCUSED_TICK, "Tick", partial(flip_pin, game, module, 0), "T", MINT if differs else TILE, 32)
+    if step.action == "Tick":
+        center(c, f"Tick saved {step.saved}.", (640, 615), 29, MINT)
+    elif step.action == "Change":
+        center(c, f"{q} holds {step.saved}.", (640, 615), 29, WHITE)
+
+    lamp = pixel_part(ordered_lamps(game.level)[0], (step.saved,), scale=4)
+    c.screen.blit(lamp, lamp.get_rect(center=(1013, 537)))
+    center(c, "Camera light on" if step.saved else "Camera light off", (1013, 591), 29, WHITE)
+    control(c, FOCUSED_CLOCK, "Clock practice", game.compare_memory, "C", TILE)
 
 
 def controls(top):

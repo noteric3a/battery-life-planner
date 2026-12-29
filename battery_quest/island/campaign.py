@@ -73,7 +73,7 @@ from battery_quest.island.island_editor import BoardEditor, INPUT_KEYS, TRY_TEST
 from battery_quest.island.island_entry import LevelEntry, pier_readings
 from battery_quest.island.island_gauges import board_meter
 from battery_quest.island import clock_lab, gate_lab, gate_practice, led_lab, lesson_zoom, memory_rows, nano_lab, tick_replay
-from battery_quest.island import dock_inspection
+from battery_quest.island import dock_inspection, memory_sheet
 from battery_quest.island.island_guide import Example, draw_datasheet, draw_lesson, lesson_key, practice_area
 from battery_quest.island.island_hint import EXPLAIN, HELP_BUTTON, PAID_HINT, REVIEW, HintVisit
 from battery_quest.island.island_lab_view import MIXER_READY, SCOPE_LIVE, BridgeExample, draw_lab, draw_scope, lab_key
@@ -239,6 +239,7 @@ class Campaign(BoardEditor):
         self.guide_backdrop = []
         self.find_pending = None
         self.sheet_module = self.drawn_sheet_module = None
+        self.sheet_practice = False
         self.homecoming_map_pending = False
         self.path = Path(output_dir) / "signal-island.json"
         self.arrivals_path = self.path.with_name("signal-arrivals.json")
@@ -883,13 +884,23 @@ class Campaign(BoardEditor):
         self.clock_lab = None
         self.gate_rows = {}
         self.select_pin_demo(module)
+        self.sheet_practice = memory_sheet.focus_available(self)
         self.mode = "sheet"
         self.c.targets.clear()
+
+    def toggle_sheet_practice(self):
+        """Change the presentation without resetting the selected part or its sample."""
+        if (self.mode == self.drawn_mode == "sheet" and self.sheet_module is self.drawn_sheet_module
+                and memory_sheet.focus_available(self)):
+            self.sheet_practice = not self.sheet_practice
+            self.drawn_sheet_module = None
+            self.c.targets.clear()
 
     def choose_part(self):
         """Browse this sheet's physical copies without resetting the practice part."""
         if (self.mode == self.drawn_mode == "sheet" and self.drawn_sheet_module is self.sheet_module
                 and not (self.number == 14 and self.sheet_return in ("lesson", "selector"))):
+            self.sheet_practice = False
             self.part_picker = part_picker.PartPicker(self)
             self.mode = "part_picker"
             self.c.targets.clear()
@@ -997,6 +1008,7 @@ class Campaign(BoardEditor):
     def select_pin_demo(self, module):
         """Start practice with the mounted part's values when they can be reproduced."""
         if self.sheet_module is not module:
+            self.sheet_practice = False
             self.drawn_sheet_module = None
             self.c.targets.clear()  # A second click must not activate the old part's Copy button.
         self.sheet_module = module
@@ -2944,6 +2956,9 @@ class Campaign(BoardEditor):
                     if self.number == 14 and self.sheet_return in ("lesson", "selector"):
                         self.selector_reference.key(self.c, event.key)
                         return
+                    if event.key == pg.K_d and memory_sheet.focus_available(self):
+                        self.toggle_sheet_practice()
+                        return
                     if event.key == pg.K_z and memory_rows.available(self.level):
                         self.c.press(memory_rows.OPEN.center)
                         self.open_memory_row()
@@ -3004,6 +3019,9 @@ class Campaign(BoardEditor):
                             top = practice_area(self.level).top + 64
                             rect = (gate_practice.input_rects(top, module)[int(key) - 1] if control[1]
                                     else gate_practice.enable_rect(top, module))
+                            self.c.press(rect.center)
+                        elif self.sheet_practice:
+                            rect = memory_sheet.FOCUSED_FLIP if control[1] else memory_sheet.FOCUSED_TICK
                             self.c.press(rect.center)
                         else:
                             y = practice_area(self.level).top + 30
