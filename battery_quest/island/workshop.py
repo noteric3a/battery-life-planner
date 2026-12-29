@@ -289,7 +289,13 @@ class Workshop:
             self.say()
         center(c, f"{sum(completed)} / {len(STATIONS)} badges", RESET.center, 20, MINT)
         c.text("Pick a station", 94, 124, 16, SUN, True)
-        c.text("Hover or use Left / Right to preview. Click or press 1–6 to visit.", 362, 116, 24, WHITE)
+        if any(not board.done for board in self.boards.values()):
+            notice = "1–6 to visit  ·  Practice resets when you close the game."
+            if not self.unsaved:
+                notice += " Badges stay."
+            c.text(notice, 362, 116, 22, WHITE)
+        else:
+            c.text("Hover or use Left / Right to preview. Click or press 1–6 to visit.", 362, 116, 24, WHITE)
         workshop_yard.draw(c, STATIONS, completed, self.focus, self.open_station)
         mood, clues = workshop_yard.guide(self.focus, all(completed))
         age = self.game.time - self.since
