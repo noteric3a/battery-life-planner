@@ -27,7 +27,7 @@ from battery_quest.island import island_scenery as scenery
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_GOALS, capture_note
 from battery_quest.island.bit_trace import Step
 from battery_quest.island.balance_hint import balance_hint, bridge_probe_note
-from battery_quest.island.bridge_hint import bridge_hint
+from battery_quest.island.bridge_hint import bridge_hint, bypass_practice
 from battery_quest.island.echo_hint import echo_hint, echo_probe_note
 from battery_quest.island.ferry_hint import ferry_hint
 from battery_quest.island.ferry_lanterns import FERRY
@@ -1849,6 +1849,8 @@ class Campaign(BoardEditor):
                         or capture_at(self, target) or pair_at(self, target)
                         or practice_at(self, target) or trace_at(self, target) or row_at(self, target))
             lines = practice.lines if practice else lessons(self, target)
+            if not practice and (practice := bypass_practice(self, lines)):
+                lines = practice.lines
             self.show_hint(board.address(target), lines, target=target)
             self.hint_visit.illustration = practice
             self.hint_visit.part_map = (gate_map(self, target, practice) or lamp_map(self, target, practice)

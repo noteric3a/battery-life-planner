@@ -307,38 +307,75 @@ class SwitchControlChecks(BoardWindowFixture):
         self.assertFalse(g.circuit.short)
 
     def test_drawbridge_bypass_explain_follows_either_switch_location_without_editing(self):
-        for plan, spare in (("+ S1, S2 R1, R2 A, K -", False), ("+ R1, R2 A, K S2, S1 -", True)):
-            with self.subTest(plan=plan):
-                self.begin(3)
-                g = self.g
-                g.c.reduced_motion = spare
-                for wire in build(g.pins, plan):
-                    for end in wire:
-                        self.use(board.point(end))
-                self.key(pg.K_1)
-                self.assertTrue(g.switch_open and not g.is_lit("A"))
-                bypass, = build(g.pins, "S1 S2", alternate=spare)
-                for end in bypass:
-                    self.use(board.point(end))
-                self.assertTrue(g.switch_open and g.is_lit("A"))
-                self.check()
-                self.assertEqual(g.wire_marker, bypass)
-                saved = g.snapshot(), g.switch_open, g.indication, g.stage, g.hints, g.drafts.path.read_bytes()
-                self.key(pg.K_h, .8)
-                visit = g.hint_visit
-                self.assertFalse(visit.paid)
-                self.assertIn("breaks one path", visit.current_line)
-                self.key(pg.K_RETURN, .8)
-                self.assertIn("around the gap", visit.current_line)
-                self.key(pg.K_RETURN, .8)
-                self.assertIn("try the switch again", visit.current_line)
-                self.key(pg.K_ESCAPE, .8)
-                self.assertEqual((g.snapshot(), g.switch_open, g.indication, g.stage, g.hints,
-                                  g.drafts.path.read_bytes()), saved)
-                self.use(REMOVE_MARKED.center)
-                self.assertTrue(g.switch_open and not g.circuit.error and not g.is_lit("A"))
-                self.key(pg.K_1)
-                self.assertTrue(g.is_lit("A"))
+        plans = ("+ S1, S2 R1, R2 A, K -", "+ R1, R2 S2, S1 A, K -", "+ R1, R2 A, K S2, S1 -")
+        for index, plan in enumerate(plans):
+            for opened in (False, True):
+                with self.subTest(plan=plan, opened=opened):
+                    self.check_bypass_copy(plan, index, opened)
+
+    def check_bypass_copy(self, plan, index, opened):
+        """Try both positions in the copy before returning to the same marked repair."""
+        self.begin(3)
+        g = self.g
+        g.c.reduced_motion = opened
+        for wire in build(g.pins, plan, alternate=opened):
+            for end in wire:
+                self.use(board.point(end))
+        if opened:
+            self.key(pg.K_1)
+            self.assertFalse(g.is_lit("A"))
+        bypass, = build(g.pins, "S1 S2", alternate=opened)
+        for end in bypass:
+            self.use(board.point(end))
+        self.assertEqual((g.switch_open, g.is_lit("A")), (opened, True))
+        self.check()
+        self.assertEqual(g.wire_marker, bypass)
+
+        def live_state():
+            return (g.snapshot(), g.circuit, g.switch_open, g.indication, g.stage, g.hints, g.past.copy(),
+                    g.rating, g.drafts.path.read_bytes())
+
+        before = live_state()
+        self.player.meter_key(pg.K_h)
+        self.player.meter_key(pg.K_1)
+        self.frame(.8)
+        visit = g.hint_visit
+        practice = visit.illustration
+        self.assertFalse(visit.paid)
+        self.assertEqual(visit.current_line, bridge_hint.BYPASS_PROMPT)
+        self.assertEqual((practice.shown_open, practice.preview_open), (opened, None))
+        self.assertEqual(practice.path[index].pins, ("S1", "S2"))
+        self.assertEqual(tuple(circuit.lit for circuit in practice.copies), ({"A"}, {"A"}))
+        self.click(bridge_hint.PRACTICE_SWITCH.center)
+        self.assertIs(practice.shown_open, not opened)
+        self.assertIn("lamp stays on", visit.current_line)
+        self.key(pg.K_KP1)
+        self.assertIs(practice.shown_open, opened)
+        self.assertIn("lamp stays on", visit.current_line)
+        self.click(practice.copy_switch.center)
+        self.assertIs(practice.shown_open, not opened)
+        self.assertIn("lamp stays on", visit.current_line)
+        self.key(pg.K_RETURN, .8)
+        self.assertIn("around the gap", visit.current_line)
+        self.key(pg.K_RETURN, .8)
+        self.assertIn("try the switch again", visit.current_line)
+        self.key(pg.K_ESCAPE, .8)
+        self.assertEqual(live_state(), before)
+        self.use(REMOVE_MARKED.center)
+        self.assertEqual((g.switch_open, g.circuit.error, g.is_lit("A")), (opened, "", not opened))
+
+    def test_drawbridge_bypass_copy_requires_a_conducting_lamp(self):
+        self.begin(3)
+        g = self.g
+        for wire in build(g.pins, "+ S1, S2 R1, R2 A"):
+            for end in wire:
+                self.use(board.point(end))
+        self.connect(g, "S1", "S2")
+        self.check()
+        self.assertIsNotNone(g.wire_marker)
+        self.assertEqual(g.wire_marker, g.circuit.fault_wire)
+        self.assertFalse(g.is_lit("A"))
+        self.assertIsNone(bridge_hint.bypass_practice(g, ("Try the switch",)))
 
     def test_loose_wire_and_selected_wire_do_not_get_cleared_by_live_controls(self):
         self.begin(3, True)
