@@ -76,7 +76,7 @@ from battery_quest.island import (
     replay_gates, rescue_clock,
 )
 from battery_quest.island import parcel_sorter, selector_xray, switch_control
-from battery_quest.meter_bay import bench_keys, filter_tuning, power_audit, recorder_feed, sensor_check
+from battery_quest.meter_bay import bench_keys, cargo_camera, filter_tuning, power_audit, recorder_feed, sensor_check
 from battery_quest.meter_bay.bench_board import pad
 from battery_quest.meter_bay.bench_demo import END_DEMO
 from battery_quest.meter_bay.bench_compare import REFERENCE, comparison
@@ -4780,6 +4780,28 @@ class Run:
         self.wait(1.4)
         self.click(power_audit.TEST.center, .9)
 
+    def time_the_camera(self):
+        bay = self.g.bay
+        assert bay.screen == "cargo_camera"
+        camera = bay.camera
+        self.video.mark("Count cycles • Time the cargo camera")
+        self.click(cargo_camera.TEST.center, 1.6)
+        assert not camera.ready and set(camera.last_capture) - set(camera.plan.target)
+        first, second, third, *_ = camera.plan.target
+        for slot in (first, third):
+            self.click((camera.x(slot), cargo_camera.ROW_TARGET), .8)
+        assert not camera.measured
+        self.wait(1.05)
+        self.click(cargo_camera.RESET.center, .65)
+        for slot in (first, second):
+            self.click((camera.x(slot), cargo_camera.ROW_TARGET), .9)
+        assert camera.measured
+        self.click(cargo_camera.DIAL[camera.plan.interval - 1].center, 1.1)
+        assert not camera.ready
+        self.click(cargo_camera.TEST.center, 1.8)
+        assert camera.ready
+        self.click(cargo_camera.FINISH.center, .8)
+
     def recorder_power(self):
         bay = self.g.bay
         assert bay.screen == "recorder_feed"
@@ -4863,6 +4885,9 @@ class Run:
                 self.wait(1.7)
                 self.compare_bench(number)
                 self.recorder_power()
+            elif number == cargo_camera.LEVEL:
+                self.wait(1.15)
+                self.time_the_camera()
             elif number in ANSWERS:
                 self.wait(1.7)
                 if number in (5, 10):

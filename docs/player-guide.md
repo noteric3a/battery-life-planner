@@ -908,6 +908,8 @@ Click an instrument or press **Enter** to try it on a separate board. Use **Paus
 
 ![One 500 Hz cycle on the scope. The mark at the peak and the cursor at the trough are 1.000 ms and 4.00 V apart.](../assets/count-cycles.png)
 
+**Time the cargo camera in Level 17.** After logging the scope trace, open **Time the cargo camera**. Click two target flashes to measure an interval, or use **Left / Right** and **Space**. The three rows share the same time scale. Choose how many sensor ticks to wait between photos and press **Enter** to test. Compare all the target flashes with the photo row, including extras and misses. **R** clears the marks, **Esc** returns to the scope reading and **F** signs off once the interval and test match.
+
 **Read red minus black.** In voltage tasks, the center of the breadboard shows each tip’s voltage above ground. Each full bar segment is 1 V. In **Split the drop**, red on A and black on B gives 5.00 − 3.75 = 1.25 V. Press **S** to swap them. The bars trade places and the reading becomes −1.25 V. Two equal voltages give 0.00 V.
 
 **Follow the cyan path.** In resistance measurement levels, turn the supply off with **P** and select **Ω** with **2**. Touch two contacts. The small diagram shows which resistors carry the meter’s test current. Look for matching cyan outlines on the board. A direct connection reads **0 Ω**. A break reads **OL**. In **The fork**, B to A and B to C both read **1.00 kΩ**. Only one pair measures both branches together.

@@ -23,7 +23,7 @@ from battery_quest.island.island_pulse import spark
 from battery_quest.island.island_results import VictoryMenu, choices
 from battery_quest.island.island_victory import draw_victory
 from battery_quest.meter_bay import (
-    bench_keys, field_guide_art, filter_tuning, power_audit, recorder_feed, rooftop, sensor_check, triple_t,
+    bench_keys, cargo_camera, field_guide_art, filter_tuning, power_audit, recorder_feed, rooftop, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, draw_bench, guide_clearance, pad, probe_target
 from battery_quest.meter_bay.bench_cursor import ProbeCursor
@@ -133,12 +133,19 @@ class LabResume:
             latest = f"{len(recorder.logs)}/2 feed ranges logged" if recorder else "Two bench readings saved"
             current = tips = ""
             action = recorder.next_step() if recorder else "Check both feed ranges."
+        elif screen == "question" and n == cargo_camera.LEVEL:
+            camera = cargo_camera.CargoCamera.from_record(record.get("cargo_camera"))
+            progress = "Time the cargo camera"
+            latest = "One repeat measured" if camera and camera.measured else f"Scope window   {10 * s.scale:g} ms"
+            current = tips = ""
+            action = camera.next_step() if camera else "Measure the gap between target flashes."
         elif field:
             progress = "Field test"
             latest = "Test recorded" if field.witness else ""
             current = tips = ""
             action = "Finish the level." if field.tagged else "Find the sensor that reads high."
-        elif s.last_choice is not None and n not in (filter_tuning.LEVEL, power_audit.LEVEL, recorder_feed.LEVEL):
+        elif s.last_choice is not None and n not in (filter_tuning.LEVEL, power_audit.LEVEL,
+                                                    recorder_feed.LEVEL, cargo_camera.LEVEL):
             q = s.lab.question
             action = f"Last try   {q.options[s.last_choice]}   •   {q.prompt}"
         elif screen == "question":
@@ -152,6 +159,9 @@ class LabResume:
                 action = "Choose Audit the supply to check a new circuit."
             elif n == recorder_feed.LEVEL:
                 action = "Choose Power the recorder to check two feeds."
+            elif n == cargo_camera.LEVEL:
+                current = f"Scope window   {10 * s.scale:g} ms"
+                action = "Choose Time the cargo camera to test its trigger."
             elif s.lab.question:
                 action = "Choose Compare readings to answer the question."
             else:
@@ -222,7 +232,7 @@ class MeterBay:
         self.reviewing = None
         self.screen = "bench"
         self.bench_cover = None
-        self.sensor = self.tuning = self.audit = self.recorder = None
+        self.sensor = self.tuning = self.audit = self.recorder = self.camera = None
         self.guide_mode = "V"
         self.pending_dialogue = None
         self.time_window = None
@@ -341,10 +351,10 @@ class MeterBay:
                 del self.session.history[self.session.index :]
                 self.session.message = ""
                 self.session.show_reference = True
-                self.sensor = self.tuning = self.audit = self.recorder = None
+                self.sensor = self.tuning = self.audit = self.recorder = self.camera = None
             return
         self.number = n
-        self.sensor = self.tuning = self.audit = self.recorder = None
+        self.sensor = self.tuning = self.audit = self.recorder = self.camera = None
         self.note_keys = MenuKeys()
         self.motion = MeterMotion()
         if restart:
@@ -372,6 +382,11 @@ class MeterBay:
                 self.recorder = recorder_feed.RecorderFeed.from_record(record.get("recorder_feed"))
                 if self.screen == "question":
                     self.open_recorder()
+            if n == cargo_camera.LEVEL and self.session.logged:
+                record = self.drafts.entries.get(n, {})
+                self.camera = cargo_camera.CargoCamera.from_record(record.get("cargo_camera"))
+                if self.screen == "question":
+                    self.open_camera()
         self.indication = None
         if restart or n not in self.drafts.entries:
             if self.session.lab.meter_intro:
@@ -404,6 +419,8 @@ class MeterBay:
             return "Audit the supply  >", self.open_power
         if self.number == recorder_feed.LEVEL:
             return "Power the recorder  >", self.open_recorder
+        if self.number == cargo_camera.LEVEL:
+            return "Time the cargo camera  >", self.open_camera
         if s.lab.question:
             return "Compare readings  >", self.ask
         return "Finish level  >", self.win
@@ -483,7 +500,7 @@ class MeterBay:
         s = self.session
         if not s.logged:
             return
-        if self.screen in ("question", "filter_tune", "power_audit", "recorder_feed"):
+        if self.screen in ("question", "filter_tune", "power_audit", "recorder_feed", "cargo_camera"):
             self.bench_cover = "question"
             self.game.drawn_mode = None
         self.reviewing = self.scope_cursor = self.scope_anchor = None
@@ -571,6 +588,25 @@ class MeterBay:
             self.win()
             self.c.targets.clear()
 
+    def open_camera(self):
+        """Keep the worked scope trace available while testing the camera's trigger."""
+        if not self.session.logged:
+            return
+        if self.camera is None:
+            self.camera = cargo_camera.CargoCamera()
+        self.session.last_choice = None
+        self.session.message = ""
+        self.reviewing = self.scope_cursor = self.scope_anchor = None
+        self.screen = "cargo_camera"
+        self.game.drawn_mode = None
+        self.camera.drawn = None
+        self.c.targets.clear()
+
+    def finish_camera(self):
+        if self.screen == "cargo_camera" and self.camera.ready:
+            self.win()
+            self.c.targets.clear()
+
     def finish_sensor(self):
         """Sign off on a recorded diagnosis through the visible Finish action."""
         if self.screen == "sensor_check" and self.sensor.tagged:
@@ -583,8 +619,9 @@ class MeterBay:
         filter_job = self.tuning.capture() if self.tuning else None
         supply_job = self.audit.capture() if self.audit else None
         recorder = self.recorder.capture() if self.recorder else None
+        camera = self.camera.capture() if self.camera else None
         self.drafts.save(self.session, self.screen, field_test=field, tuning=filter_job,
-                         audit=supply_job, recorder=recorder)
+                         audit=supply_job, recorder=recorder, camera=camera)
 
     def guide(self):
         """Read the guide without putting down a probe or changing a measurement."""
@@ -898,6 +935,8 @@ class MeterBay:
             self.audit.event(self, event)
         elif self.screen == "recorder_feed":
             self.recorder.event(self, event)
+        elif self.screen == "cargo_camera":
+            self.camera.event(self, event)
         else:
             self._handle_event(event)
         if not self.session.next_tip:
@@ -1013,6 +1052,9 @@ class MeterBay:
             return
         if self.screen == "recorder_feed":
             self.recorder.draw(self)
+            return
+        if self.screen == "cargo_camera":
+            self.camera.draw(self)
             return
         if self.screen in ("guide", "question"):
             if self.screen == "guide":
@@ -1565,6 +1607,7 @@ class MeterBay:
             5: "Next we’ll switch off the supply and measure resistance.",
             10: "Let’s power down, then put the meter in the current path.",
             15: "The scope is ready! Let’s follow a signal over time.",
+            17: "The camera takes one photo per target flash.",
             18: "The recorder stays powered. Next, let’s follow a signal through a splitter.",
             20: "I’d sign off on that filter. That’s every level in Meter Bay.",
         }
@@ -1576,6 +1619,8 @@ class MeterBay:
             readings += len(self.audit.receipts)
         if self.recorder:
             readings += len(self.recorder.logs)
+        if self.camera and self.camera.measured:
+            readings += 1
         draw_victory(
             self,
             f"Level {n}  /  {s.lab.title}",
