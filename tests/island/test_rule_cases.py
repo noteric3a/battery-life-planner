@@ -1,4 +1,4 @@
-"""Exercise the pictured vote and route cases through real truth-table controls."""
+"""Exercise application feedback through real truth-table controls."""
 
 import unittest
 from unittest.mock import patch
@@ -117,3 +117,44 @@ class RuleCases(unittest.TestCase):
                     self.assertIn("Inputs set  111", labels)
                     self.assertIn("No power at A B C", labels)
                     self.assertIn("L unknown", labels)
+
+    def test_recorder_uses_each_cases_motors_and_hides_untested_output(self):
+        def outcomes(index):
+            with patch.object(self.g.c, "text", wraps=self.g.c.text) as labels:
+                self.app.draw()
+            y = self.rows[index].centery - 10
+            result = []
+            for call in labels.call_args_list:
+                if len(call.args) < 5:
+                    continue
+                label, x, top, size, _ = call.args[:5]
+                if top == y and 630 <= x <= 840:
+                    self.assertLessEqual(font(size).size(label)[0], call.kwargs["width"])
+                    result.append(label)
+            return result
+
+        plan = BUILDS[30]
+        for circuit, motors, quiet in (
+            (plan, "Idle", "Recording"),
+            (plan.replace("P L", "C L"), "Interference", "Recording"),
+            (plan.replace("P L, ", ""), "No signal", "No signal"),
+            (plan.replace("K R1, R2 -", "K -"), "No signal", "Fault"),
+        ):
+            with self.subTest(circuit=circuit):
+                self.open(30, circuit, steady=True)
+                before = self.state()
+                self.assertEqual(self.g.live.inputs, "000")
+                self.assertEqual(outcomes(5), ["Idle", motors])
+                self.assertEqual(outcomes(3), ["Idle", motors])
+                self.assertEqual(outcomes(1), ["Recording", quiet])
+                self.assertEqual(self.state(), before)
+                self.player.meter_key(pg.K_DOWN)
+                self.assertEqual((self.g.test_focus, self.state()), (1, before))
+
+        self.open(30, plan.replace("P L", "C L"))
+        before = self.state()
+        self.player.meter_key(pg.K_SPACE)
+        self.assertEqual(outcomes(5), ["Idle"])
+        self.app.advance(3)
+        self.assertEqual(outcomes(5), ["Idle", "Interference"])
+        self.assertEqual(self.state(), before)

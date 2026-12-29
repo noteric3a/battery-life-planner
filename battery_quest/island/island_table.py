@@ -5,7 +5,7 @@ from functools import partial
 import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, RED, TILE, WHITE
-from battery_quest.island import row_coach
+from battery_quest.island import hydrophone_station, row_coach
 from battery_quest.island.fixtures import capture_frame, voter
 from battery_quest.island.gate_display import gate_frame
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, wrap
@@ -626,6 +626,8 @@ def draw_table(g):
     c = g.c
     rows = g.circuit.rows
     memory = "Q0" in g.bits
+    recorder = g.number == 30
+    status_x = 1004 if recorder else 979
     inputs_placed = g.inputs_placed
     gap, scale = (44, 1) if memory or len(rows) > 8 else (60, 2)
     output_gap = 48 if scale == 1 else 76
@@ -717,26 +719,33 @@ def draw_table(g):
                 pulse_live_bit(c, rect, col, bit, age)
             state_cell(c, (col, y), bit, part, scale=scale, powered=pin not in g.circuit.undriven_buttons)
         shown = row.actual if not running or i <= tested else "—" * len(row.target)
+        switches = dict(zip("ABC", map(int, row.inputs), strict=True)) if recorder else None
         for x, bits in ((615, row.target), (820, shown)):
             for col, pin, bit, goal in zip(_columns(x, bits, output_gap), g.level.outputs, bits, row.target, strict=True):
                 if x == 820 and bit in "01" and bit != goal:
                     # Mark the exact incorrect bit even in a four-output row.
-                    cell = pg.Rect(col - output_gap // 2 + 1, rect.top + 1, output_gap - 2, rect.height - 2)
+                    left, width = (col - 66, 188) if recorder else (col - output_gap // 2 + 1, output_gap - 2)
+                    cell = pg.Rect(left, rect.top + 1, width, rect.height - 2)
                     c.box(cell, "#532a44")
                     c.screen.fill(RED, (cell.x + 3, cell.bottom - 2, cell.w - 6, 2))
-                state_cell(c, (col, y), bit, lamps.get(pin), scale=scale)
+                state_cell(c, (col - 29 if recorder else col, y), bit, lamps.get(pin), scale=scale)
+                if recorder and bit != "—":
+                    # Interpret the shown row. Its motors can differ from the live board.
+                    outcome = hydrophone_station.state(switches, bit)
+                    c.text(hydrophone_station.LABELS[outcome], col + 16, y - 10, 17,
+                           hydrophone_station.COLORS[outcome], width=108)
         status = "Match" if row.passed else "Different"
         if "!" in row.actual:
             status = "Unsafe"
         elif "?" in row.actual:
             status = "Unknown"
         if running and i > tested:
-            center(c, "Waiting", (979, y), 15, MUTED)
+            center(c, "Waiting", (status_x, y), 15, MUTED)
         elif not memory and (lines := output_faults(g.level.outputs, row.actual)):
             for j, line in enumerate(lines):
-                center(c, line, (979, y - 8 * (len(lines) - 1) + 16 * j), 14, RED)
+                center(c, line, (status_x, y - 8 * (len(lines) - 1) + 16 * j), 14, RED)
         else:
-            center(c, status, (979, y), 15, MINT if row.passed else RED)
+            center(c, status, (status_x, y), 15, MINT if row.passed else RED)
 
     cargo = g.number == CARGO_COUNT
     rule = g.number in RULE_CASES
