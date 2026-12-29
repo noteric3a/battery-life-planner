@@ -5,9 +5,12 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from battery_quest.common import board_text
+from battery_quest.common.wiring import strip
+from battery_quest.island.island_board import point
 from battery_quest.island.island_flow import trace
 from battery_quest.island.trace_key import draw_legend, replay_key
 from tests.island.test_board_workspace import BoardWindowFixture, pg
+from tests.island.test_island import build
 from tests.sandbox.test_sandbox_circuit import board
 
 
@@ -49,6 +52,43 @@ class SandboxKey(TestCase):
 
 
 class CampaignKey(BoardWindowFixture):
+    def test_known_radio_lamp_names_the_open_gate_input_in_both_check_layouts(self):
+        self.begin(17)  # Radio relay
+        g = self.g
+        self.app.settings["reduced_motion"] = g.c.reduced_motion = True
+        # The Nano drives the lamp directly. The emergency OR is powered and
+        # installed, with its two inputs still open.
+        for wire in build(g.pins, "+ V, - G, A I, B J, E L, K R1, R2 -", alternate=True):
+            for contact in wire:
+                self.use(point(contact))
+        g.toggle("C")
+        for guide, state in ((False, "0"), (True, "1")):
+            with self.subTest(guide=guide, lamp=state):
+                if guide:
+                    self.key(pg.K_F2)
+                    g.toggle("A")
+                self.assertEqual(g.live.actual, state)
+                self.assertNotIn("O1", g.live.levels)
+                before = g.snapshot(), g.bits.copy(), g.stage, g.hints
+                self.key(pg.K_RETURN, .02)
+                self.assertEqual(g.mode, "flow")
+                self.assertEqual(replay_key(g).pin, "O1")
+                with patch.object(board_text, "show", wraps=board_text.show) as labels:
+                    self.frame(.02)
+                copy = [call.args[2] for call in labels.call_args_list]
+                self.assertIn("Open input", copy)
+                self.assertIn("No signal at O1. Check this input first.", copy)
+                self.assertEqual(g.live.actual, state)
+                self.key(pg.K_ESCAPE)
+                self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints), before)
+
+        direct = {strip(g.pins[pin]) for pin in ("E", "L")}
+        g.remove(next(wire for wire in g.wires if {strip(h) for h in wire} == direct))
+        self.frame()
+        self.key(pg.K_RETURN, .02)
+        self.assertEqual(g.live.actual, "?")
+        self.assertEqual((replay_key(g).title, replay_key(g).pin), ("Unknown", None))
+
     def test_open_duet_clock_names_missing_inputs_and_keeps_the_saved_pair(self):
         self.begin(43, wired=True)
         g = self.g
