@@ -23,12 +23,63 @@ WIDTH = 59
 FOCUSED_FLIP = pg.Rect(142, 508, 251, 70)
 FOCUSED_TICK = pg.Rect(520, 508, 240, 70)
 FOCUSED_CLOCK = pg.Rect(922, 634, 245, 48)
+PART_BOARD_PREVIEW = pg.Rect(98, 208, 310, 46)
+PART_PREVIEW_COPY = pg.Rect(429, 208, 278, 46)
+PART_PREVIEW_TOP = 310
+PART_FLIP = pg.Rect(222, 545, 185, 64)
+PART_TICK = pg.Rect(560, 545, 160, 64)
+PART_COPY = pg.Rect(125, 640, 278, 55)
 
 
 def focus_available(game):
     """Offer this introduction from Freeze Frame's lesson."""
     return (game.number == rescue_clock.STOP and game.sheet_return == "lesson"
             and game.sheet_module.label == "D flip-flop")
+
+
+def part_focus_available(game):
+    """Offer practice first for a mounted flip-flop in the illustrated reference."""
+    module = game.sheet_module
+    return (game.part_reference == "part" and module.label == "D flip-flop" and has_board_view(game, module))
+
+
+def draw_part_focus(game):
+    """Use the selected chip's practice copy without displaying a second clock."""
+    c, module = game.c, game.sheet_module
+    d, q = module.pins
+    step = game.pin_steps[-1]
+    y = 446
+    age = None if c.reduced_motion else game.now - game.pin_started
+    tick_age = None if c.reduced_motion or game.pin_tick_at is None else game.time - game.pin_tick_at
+    c.box((98, 294, 1084, 450), DEEP, EDGE)
+    c.text("Practice", 123, 311, 26, MINT, True)
+    for x, label, bit in ((313, d + " input", step.data), (965, q + " stored", step.saved)):
+        center(c, label, (x, y - 65), 28, WHITE)
+        c.box((x - 49, y - 29, 98, 58), SEA, TRACE[bit])
+        center(c, bit, (x, y), 38, TRACE[bit], True)
+    storage_cell(c.screen, (640, y), (363, y), (915, y), (step.data, step.saved), capture_phase(tick_age),
+                 large=True, inspector=True)
+    if step.action == "Change" and age is not None and age < .28:
+        moving_bit(c.screen, ((364, y), (607, y)), step.data, age / .28, size=5)
+    pg.draw.lines(c.screen, FOAM, False, ((623, y + 23), (623, 504), (640, 504), (640, PART_TICK.top)), 3)
+    clock_wave(c.screen, (654, 487, 64, 32), tick_age)
+    draw_focus_actions(game, PART_FLIP, PART_TICK, 674, 27)
+    setup = practice_setup(game, module)
+    if setup and (setup[0], game.bits[q]) != (game.pin_setting, game.pin_stored):
+        control(c, PART_COPY, "Copy board bits", game.copy_memory, "B", TILE, 24)
+
+
+def draw_focus_actions(game, flip, tick, feedback_y, size):
+    c, module = game.c, game.sheet_module
+    d, q = module.pins
+    step = game.pin_steps[-1]
+    differs = step.data != step.saved
+    control(c, flip, f"Flip {d}", partial(flip_pin, game, module, 1), "1", TILE if differs else MINT, size)
+    control(c, tick, "Tick", partial(flip_pin, game, module, 0), "T", MINT if differs else TILE, size)
+    if step.action == "Tick":
+        center(c, f"Tick saved {step.saved}.", (640, feedback_y), 29, MINT)
+    elif step.action == "Change":
+        center(c, f"{q} holds {step.saved}.", (640, feedback_y), 29, WHITE)
 
 
 def draw_focus(game):
@@ -62,13 +113,7 @@ def draw_focus(game):
     pg.draw.lines(c.screen, FOAM, False, ((604, 432), (604, 476), (640, 476), (640, 508)), 3)
     clock_wave(c.screen, (655, 440, 72, 38), tick_age)
 
-    differs = step.data != step.saved
-    control(c, FOCUSED_FLIP, f"Flip {d}", partial(flip_pin, game, module, 1), "1", TILE if differs else MINT, 32)
-    control(c, FOCUSED_TICK, "Tick", partial(flip_pin, game, module, 0), "T", MINT if differs else TILE, 32)
-    if step.action == "Tick":
-        center(c, f"Tick saved {step.saved}.", (640, 615), 29, MINT)
-    elif step.action == "Change":
-        center(c, f"{q} holds {step.saved}.", (640, 615), 29, WHITE)
+    draw_focus_actions(game, FOCUSED_FLIP, FOCUSED_TICK, 615, 32)
 
     lamp = pixel_part(ordered_lamps(game.level)[0], (step.saved,), scale=4)
     c.screen.blit(lamp, lamp.get_rect(center=(1013, 537)))
@@ -119,6 +164,8 @@ def draw(game, top, comparison_top):
             center(c, f"Sample {d}", copy.center, 23, PRINT)
         elif setup[0] == game.pin_setting and game.pin_stored == game.bits[q]:
             center(c, "Same bits", copy.center, 23, PRINT)
+        elif part_focus_available(game):
+            control(c, PART_PREVIEW_COPY, "Copy board bits", game.copy_memory, "B", TILE, 24)
         else:
             control(c, copy, "Copy", game.copy_memory, "B", TILE if part_view else MINT, 26)
     else:

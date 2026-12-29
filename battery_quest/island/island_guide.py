@@ -1628,8 +1628,14 @@ def draw_part_reference(game):
     else:
         board_text.show(c, (597, 151, 568, 33), contacts, PRINT, maximum=26)
     draw_practice_shortcut(game, offset=175)
+    if memory_sheet.part_focus_available(game):
+        label = "Focus practice" if game.part_board_preview else "Board preview"
+        clock_control(c, memory_sheet.PART_BOARD_PREVIEW, label, game.toggle_part_board_preview, "P", FOAM, 25)
+        if not game.part_board_preview:
+            memory_sheet.draw_part_focus(game)
+            return
     bottom = 254 if module.op else 284
-    draw_selected_practice(game, 310, bottom)
+    draw_selected_practice(game, memory_sheet.PART_PREVIEW_TOP, bottom)
 
 
 def draw_datasheet(game):

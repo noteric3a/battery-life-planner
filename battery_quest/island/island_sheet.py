@@ -219,6 +219,7 @@ def draw_memory_result(game, module, top):
     scale = 4 if len(lamps) == 1 and lamp_bottom - lamp_top >= 72 else 3
     if not paused:
         pg.draw.polygon(c.screen, GOLD, ((955, y - 12), (971, y), (955, y + 12)))
+    after_tick = "After board Tick" if game.part_reference == "part" else "After Tick"
     for i, (reading, bits) in enumerate(((row, game.bits), (future, game.next_memory))):
         x = 853 + i * 218
         if i and paused:
@@ -229,7 +230,7 @@ def draw_memory_result(game, module, top):
                 center(c, "No signal at", (x, top + 119), 22, WHITE)
                 center(c, game.missing_data, (x, top + 151), 23, WHITE)
             continue
-        center(c, "After Tick" if i else "Now", (x, top + 68), 23, FOAM if i else MINT)
+        center(c, after_tick if i else "Now", (x, top + 68), 23, FOAM if i else MINT)
         for j, name in enumerate(registers):
             cx = x + (2 * j - len(registers) + 1) * 51
             center(c, f"{name}={bits[name]}", (cx, top + 103), 24, GOLD if name == q else WHITE)
