@@ -1,5 +1,8 @@
 """Follow the Ferry bell hints through real faults, repairs and the eight input rows."""
 
+from unittest.mock import patch
+
+from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
 from battery_quest.island.island_hint import HELP_BUTTON
 from tests.island.test_board_workspace import BoardWindowFixture, board, pg, ui
 from tests.island.test_island import build
@@ -52,6 +55,46 @@ class FerryHintChecks(BoardWindowFixture):
     def check(self):
         self.key(pg.K_RETURN)
         self.frame(10)
+
+    def test_open_button_repair_keeps_the_goal_and_specific_wrong_feed_steps(self):
+        self.begin(27)
+        g = self.g
+        self.move((0, 0))
+
+        def header():
+            with patch.object(ui.board_text, "show", wraps=ui.board_text.show) as show:
+                self.frame()
+            return [call.args[2] for call in show.call_args_list
+                    if pg.Rect(call.args[1]).topleft == (128, 28)]
+
+        self.check()
+        self.assertEqual(header(), [g.level.goal])
+        saved = g.snapshot()
+        self.click(ui.QUICK_EXPLAIN.center)
+        self.assertIsNotNone(g.hint_visit)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual(g.snapshot(), saved)
+
+        self.use(g.case_wire_button.center)
+        self.assertEqual(g.start, g.pins["PWR"])
+        self.use(board.point(hole(0, 6, TOP_MINUS)))
+        self.move((0, 0))
+        self.check()
+        self.assertTrue(g.circuit.wrong_feed("PWR", "+"))
+        self.assertIn("Keep PWR in place", " ".join(header()))
+        self.assertNotIn(27, g.best)
+
+        self.key(pg.K_z, mod=pg.KMOD_CTRL)
+        self.check()
+        self.assertEqual(header(), [g.level.goal])
+        self.use(g.case_wire_button.center)
+        end = hole(0, 2, TOP_PLUS)
+        self.use(board.point(end))
+        self.move((0, 0))
+        self.check()
+        self.assertEqual(tuple(g.wires), (normalized_wire(g.pins["PWR"], end),))
+        self.assertEqual(g.checked_hole, g.pins["C+"])
+        self.assertEqual(header(), [g.level.goal])
 
     def saved_repair(self, plan, state, wrong, repair, *, spare=False):
         self.begin(27)
