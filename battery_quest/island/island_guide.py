@@ -114,10 +114,10 @@ TOPICS = (
         "Try one call, then all three. When does the beacon go dark?",
     ),
     (
-        "Odd parity",
-        "I ask XOR one thing. Different inputs? 1. Matching inputs? 0. Two XORs let me test three flags. I get 1 "
-        "for one or three flags up.",
-        "Turn on one, two, then three flags. Look for the pattern.",
+        "Check a radio message",
+        "The radio sends two data bits and one check bit. It adds the last bit so there are one or three 1s. "
+        "That’s odd parity. Flip a bit to see what the receiver does.",
+        "Flip one bit. Which message needs a resend?",
     ),
     (
         "Building NAND",
@@ -299,9 +299,9 @@ GATE_STEPS = {
         ("111", "Add bench C. Follow its request into the second OR."),
     ),
     10: (
-        ("100", "Raise A. One flag. I get a 1."),
-        ("110", "Add B. Two flags. I see a 0. Would OR do that too?"),
-        ("111", "Add C. Three is odd. I should get my light back."),
+        ("100", "Try A = 1 on its own. Does the receiver accept this message?"),
+        ("110", "Flip B. Did that one change make the receiver ask for a resend?"),
+        ("111", "Flip C. Compared with the first message, two bits changed. Does this one pass?"),
     ),
     11: (
         ("10", "Press 1 to clear shore A. Does the fog light stay on while B is still foggy?"),
@@ -690,7 +690,7 @@ class Example:
             if self.index == 9:
                 return "Try C alone. Now release the last request. When does the fan stop?"
             if self.index == 10:
-                return "Try any two flags. Would the extractor’s OR give a different result?"
+                return "Flip any one bit, then a second. The check can catch one change and miss two."
             return "Try any combination, or take it to the board."
         if self.step_matched:
             return self.tick_result()

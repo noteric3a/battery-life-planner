@@ -7,7 +7,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.logic import OPERATIONS
-from battery_quest.island import inspection_belt
+from battery_quest.island import inspection_belt, message_receiver
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT
 from battery_quest.island.extractor_station import COLORS as FAN_COLORS, STATES as FAN_STATES, fan
@@ -509,8 +509,9 @@ def three_inputs(c, demo, n, phase, age):
     if n == 9:
         center(c, FAN_STATES[signal], (1001, 514), 16, FAN_COLORS[signal])
         return
-    tips = ("Zero is even. L is off.", "One is odd. L is on.", "OR would light L here.", "Three is odd. L is on.")
-    center(c, tips[a + b + third], (1001, 514), 16, MINT if result else FOAM)
+    signal = str(result)
+    message_receiver.decision_mark(c, signal, 957, 514)
+    center(c, message_receiver.STATES[signal], (1025, 514), 19, message_receiver.COLORS[signal])
 
 
 def relay_demo(c, demo, phase, age):

@@ -14,7 +14,7 @@ from battery_quest.island.fixture_names import NAMES as NAMES, fixture_name as f
 
 HOUSINGS = {
     0: "lantern", 1: "pier", 2: "sail", 3: "bridge", 4: "port starboard",
-    6: "coral", 7: "moon", 8: "padlock", 9: "extractor_driver", 10: "pennant",
+    6: "coral", 7: "moon", 8: "padlock", 9: "extractor_driver", 10: "message_receiver",
     11: "fog", 12: "storm", 13: "crate stack", 14: "signpost", 15: "beacon",
     16: "pump_driver", 17: "antenna", 18: "heart", 19: "buoy", 20: "west east",
     21: "reef", 26: "berry", 27: "bell", 28: "ticket", 29: "mooring dock",
@@ -46,12 +46,13 @@ CLOCK_ART = {
 PIER_ART = {"lantern", "pier", "sail", "bridge", "port", "starboard", "reef", "coral"}
 FLASH_ART = {
     "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post",
-    "comet", "sunrise", "boat", "repeater", "lifeboat", "pennant", "fog", "berth", "lock", "flags", "storm",
+    "comet", "sunrise", "boat", "repeater", "lifeboat", "message_receiver", "fog", "berth", "lock", "flags", "storm",
     "red_tower", "green_tower", "crate", "stack", "uplink", "downlink", "vote", "signpost",
     "beacon", "sign", "pump_driver", "extractor_driver", "curtain", "antenna",
 }
 FIXTURE_SPRITE = (14, 0, 27, 18)
-SIGNAL_ART = {"pump_driver", "extractor_driver", "curtain", "camera", "inspection_tag", "recheck_gate"}
+SIGNAL_ART = {"pump_driver", "extractor_driver", "curtain", "camera", "inspection_tag", "recheck_gate",
+              "message_receiver"}
 
 
 @cache
@@ -751,14 +752,18 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                     dot(bx, by, 1, ICE)
             else:
                 r(x - 2, y - 1, 4, 2, GREY)
-    elif name == "pennant":
-        # Hoist, then settle. Keep the whole staff visible as the flag rises.
-        y = (1, 6, 4, 2, 1, 2, 1)[frame] if lit else 1
-        r(7, 1, 2, 13, GREY)
-        flag(7, y, paint)
+    elif name == "message_receiver":
+        # A radio case with an antenna and a protected acceptance indicator.
+        line(INK, (6, 6), (3, 1), width=3)
+        line(GREY, (6, 6), (3, 1))
+        panel(2, 5, 23, 12, NAVY)
+        r(4, 8, 12, 6, INK)
+        for i in range(3):
+            r(5 + 4*i, 10, 2, 2, GREY)
+        r(17, 8, 7, 7, INK)
+        r(18, 9, 5, 5, light)
         if lit and frame:
-            r(21, y + 2, 3, 1, ICE)
-            r(18, y + 6, 4, 1, WHITE)
+            r(22, 2 + frame % 2, 3, 1, ICE)
     elif name == "flags":
         # A single match signal, separate from the two independently raised input flags.
         for sign, color in ((-1, paint), (1, GOLD)):

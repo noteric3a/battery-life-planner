@@ -56,7 +56,7 @@ SCENES = (
         "The workshop has one fan for three benches. Any bench can start it. If two benches ask, the fan should keep running when one stops.",
     ),
     (
-        "One up. Yes. Two up? No. Three? Yes again. I think I can spot that pattern with two gates.",
+        "The dock radio adds a check bit to each message. If a single bit flips on the way, I want the receiver to ask for a resend.",
     ),
     ("Where’d my basket go? This fog’s thick. I want the warning on until both lookouts say clear.",),
     ("Either captain can call. Got it. Now I want to try something. Will a storm signal block both calls?",),

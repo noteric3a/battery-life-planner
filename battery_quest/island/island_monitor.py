@@ -7,11 +7,11 @@ from math import sin
 import pygame as pg
 
 from battery_quest.common.console import GOLD, MINT, RED, WHITE
-from battery_quest.island import inspection_belt, radio_scanner
+from battery_quest.island import inspection_belt, message_receiver, radio_scanner
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island.aurora_levels import ORBIT, PAIR_GOALS, SINGLE_GOALS
 from battery_quest.island.extractor_station import draw_extractor, request_badge
-from battery_quest.island.fixtures import fixture_name, harbor_icon, input_icon, voter, watch_icon
+from battery_quest.island.fixtures import fixture_name, harbor_icon, voter, watch_icon
 from battery_quest.island.gate_display import TRACE, gate_values
 from battery_quest.island.island_art import DEEP, FOAM, center
 from battery_quest.island.island_meter import divider_drops, tip_to_ground
@@ -187,8 +187,7 @@ def pump_cell(area):
 
 
 def input_strip(c, n, bits, x, y):
-    """Count just the three requests, independently of the light on the output."""
-    flags = n == 10
+    """Show the fan's requests or the radio's incoming bits separately from L."""
     states = [bits.get(pin) for pin in "ABC"]
     if n == 9:
         for i, (pin, bit) in enumerate(zip("ABC", states, strict=True)):
@@ -197,22 +196,13 @@ def input_strip(c, n, bits, x, y):
         note = "Check PWR" if None in states else f"{count} bench{'es' if count != 1 else ''} asking"
         center(c, note, (x + 200, y), 16, GOLD if count or None in states else FOAM)
         return
-    for i, (pin, bit) in enumerate(zip("ABC", states, strict=True)):
-        left = x + i * 60
-        center(c, pin, (left + 9, y), 14, WHITE)
-        if bit is None:
-            center(c, "?", (left + 35, y), 16, TRACE[None], True)
-        else:
-            c.screen.blit(input_icon(flags, bit), (left + 19, y - 15))
+    message_receiver.packet(c, bits, x + 3, y - 25)
     if None in states:
         center(c, "Check PWR", (x + 235, y), 15, GOLD)
         return
     count = sum(states)
-    if flags:
-        center(c, f"{count} flag{'' if count == 1 else 's'}", (x + 235, y - 9), 15, WHITE)
-        center(c, "Odd" if count % 2 else "Even", (x + 235, y + 9), 14, GOLD if count % 2 else FOAM)
-    else:
-        center(c, f"{count} call{'' if count == 1 else 's'}", (x + 235, y), 17, GOLD if count else FOAM)
+    count_label = f"{count} one{'s' if count != 1 else ''}"
+    center(c, f"{count_label}  ·  {'Odd' if count % 2 else 'Even'}", (x + 235, y), 16, GOLD if count % 2 else FOAM)
 
 
 def draw_conditions(c, n, bits, x, y):
@@ -555,7 +545,7 @@ def draw_relay(g):
         return
     focus = relay_at(g, g.pointer)
     levels = g.live.levels if g.live else {}
-    if g.number in (9, 10):
+    if g.number == 9:
         input_strip(c, g.number, levels, 955, cells[0][1].top - 26)
     elif g.number in INVERTER_PAIRS:
         # These three builds have exactly five cards. The sixth space holds the two conditions.
@@ -842,6 +832,9 @@ def monitor(g, bottom, focus=None, contact=None):
         draw_extractor(g, area)
         if lamps[0] is focus:
             pg.draw.rect(c.screen, GOLD, area.clip((area.x + 105, area.y, area.width, area.height)), 2)
+        return
+    if g.number == message_receiver.STOP and lamps and not g.installing:
+        message_receiver.draw_live(g, area, lamps[0] is focus)
         return
     if g.number in (12, 34) and g.inspected_gate is None and g.mode == "play" and not g.installing:
         watch_strip(g, 252 if g.number == 12 else 279)
