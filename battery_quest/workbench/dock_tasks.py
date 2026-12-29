@@ -158,5 +158,5 @@ def header(workspace, g):
         board_text.show(c, area, "Enter spends one star. Tab changes the choice.", SUN, 24)
     else:
         choose = (("LEFT/RIGHT", "Hints"), ("TAB", "Choose")) if g.hints else (drawer_keys.CHOOSE,)
-        keys.legend(c, (*choose, drawer_keys.SELECT), area)
+        keys.legend(c, (*choose, keys.task_accept(g)), area)
     workspace.button(c, CLOSE, "Back [Esc]", name="tasks", accent=True, picture="back")

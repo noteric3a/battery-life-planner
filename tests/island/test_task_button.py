@@ -29,6 +29,94 @@ class TaskButtonChecks(BoardWindowFixture):
         self.assertTrue(self.g.can_record)
         self.assertEqual(self.g.stage, 0)
 
+    def focused_task_caption(self):
+        with patch.object(board_text, "key_row", wraps=board_text.key_row) as keys:
+            self.key(pg.K_F4)
+        self.assertEqual(self.ui.menu_keys.focus, self.current())
+        return [caption for call in keys.call_args_list for key, caption in call.args[2] if key == "ENTER"]
+
+    def test_focused_goal_names_check_before_enter_runs_it(self):
+        self.begin(8)
+        g, w = self.g, self.ui
+        with patch.object(board_text, "key_row", wraps=board_text.key_row) as keys:
+            self.key(pg.K_F4)
+        self.assertEqual(w.menu_keys.focus, self.current())
+        self.assertTrue(any(("ENTER", "Check circuit") in call.args[2] for call in keys.call_args_list))
+
+        with patch.object(board_text, "key_row", wraps=board_text.key_row) as keys:
+            self.key(pg.K_TAB)
+        self.assertNotEqual(w.menu_keys.focus, self.current())
+        self.assertTrue(any(("ENTER", "Select") in call.args[2] for call in keys.call_args_list))
+
+        self.key(pg.K_TAB, mod=pg.KMOD_SHIFT)
+        self.assertEqual(w.menu_keys.focus, self.current())
+        with patch.object(g, "check", wraps=g.check) as check:
+            self.key(pg.K_RETURN, delay=.01)
+        check.assert_called_once_with()
+        self.assertIsNone(w.drawer)
+
+    def test_focused_ready_observation_names_check_task(self):
+        for docked in (False, True):
+            with self.subTest(docked=docked):
+                self.ready_row()
+                if docked:
+                    self.key(pg.K_F2)
+                self.assertIn("Check task", self.focused_task_caption())
+                self.key(pg.K_RETURN, delay=.01)
+                self.assertIsNone(self.ui.drawer)
+                self.frame(12)
+                self.assertEqual(self.g.stage, 1)
+
+    def test_focused_goal_describes_a_paused_check_in_both_layouts(self):
+        g, w = self.g, self.ui
+        for size in ((640, 392), (960, 588)):
+            for docked in (False, True):
+                with (
+                    self.subTest(size=size, docked=docked),
+                    patch.object(pg.display, "get_window_size", return_value=size),
+                ):
+                    self.begin(8)
+                    if docked:
+                        self.key(pg.K_F2)
+                    end = hole(0, 26, 8)
+                    self.use(board.point(end))
+                    before = g.snapshot(), g.past.copy(), g.stage, g.drafts.path.read_bytes()
+                    self.assertEqual(self.focused_task_caption(), ["Check paused"])
+                    self.key(pg.K_RETURN, delay=.01)
+                    self.assertEqual((g.start, g.mode, w.drawer), (end, "play", None))
+                    self.assertIn("Finish the wire or press Esc", g.input_message)
+                    self.assertEqual((g.snapshot(), g.past, g.stage, g.drafts.path.read_bytes()), before)
+
+                    self.frame()
+                    self.key(pg.K_ESCAPE)
+                    self.assertIsNone(g.start)
+                    self.assertEqual(self.focused_task_caption(), ["Check circuit"])
+                    with patch.object(g, "check", wraps=g.check) as check:
+                        self.key(pg.K_RETURN, delay=.01)
+                    check.assert_called_once_with()
+                    self.assertIsNone(w.drawer)
+                    if docked:
+                        self.frame(12)
+                        self.key(pg.K_F2)
+
+    def test_focused_guide_reading_names_and_logs_the_current_measurement(self):
+        with patch.object(pg.display, "get_window_size", return_value=(960, 588)):
+            self.begin(22, True)
+            g = self.g
+            for pin in ("+", "-"):
+                self.use(board.point(g.pins[pin]))
+            self.assertTrue(g.circuit.short)
+            self.key(pg.K_m)
+            for pin in ("M", "+"):
+                self.use(board.point(g.pins[pin]))
+            self.assertFalse(g.can_log_reading)
+            self.key(pg.K_z, mod=pg.KMOD_CTRL)
+            self.assertTrue(g.can_log_reading)
+            self.key(pg.K_F2)
+            self.assertEqual(self.focused_task_caption(), ["Log reading"])
+            self.key(pg.K_RETURN, delay=.01)
+            self.assertEqual((g.measured, g.mode, self.ui.drawer), (1, "play", None))
+
     def test_mouse_opened_tasks_records_one_ready_observation_on_enter(self):
         self.ready_row()
         g = self.g
