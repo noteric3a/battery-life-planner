@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pygame as pg
 
 from battery_quest.common.wiring import hole, normalized_wire, strip
-from battery_quest.island import fork_hint_view
+from battery_quest.island import fork_hint_view, optical_bench
 from battery_quest.island.island_board import point
 from battery_quest.island.island_branches import (
     BACK, EXPLORE, RESTORE, THREE, TOGGLE, branch_picture, buoy_split, first_path, insertion_wire,
@@ -151,6 +151,26 @@ class LampPaths(unittest.TestCase):
                 fixed = [w for w in c.wires if w != wire]
                 fixed.extend((normalized_wire(left, a), normalized_wire(right, b)))
                 self.assertFalse(Circuit(c.lesson, c.pins, fixed).error)
+
+    def test_optical_bench_reports_real_drive_and_keeps_existing_grading(self):
+        cases = (
+            ("+ R1, R2 A, K -", "Drive too high", 31, False),
+            ("+ A, K S2, S1 -", "Drive too high", 14.09, False),
+            ("+ R1 S1, R2 S2 A, K -", "Drive too high", 45.09, False),
+            ("+ R1, R2 S2, S1 A, K -", "On target", 9.69, True),
+            ("+ A, K S2, S1 R1, R2 -", "On target", 9.69, True),
+            ("+ R1, R2 S2, S1 A", "No beam", None, False),
+            ("+ R1, R2 S2, S1 K, A -", "No beam", None, False),
+            ("+ A, K -", "Check wiring", None, False),
+            ("+ -", "Check wiring", None, False),
+        )
+        for plan, expected, ma, passes in cases:
+            with self.subTest(plan=plan):
+                circuit = self.circuit(optical_bench.STOP, plan, alternate=True)
+                state, current, _ = optical_bench.reading(circuit)
+                self.assertEqual(state, expected)
+                self.assertEqual(None if current is None else round(current, 2), ma)
+                self.assertEqual(not circuit.error, passes)
 
     def test_safe_passage_previews_the_resistor_that_would_light_the_lamp(self):
         for name, ohms in (("R", 100), ("S", 220)):

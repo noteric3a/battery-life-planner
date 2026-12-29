@@ -273,12 +273,12 @@ LESSONS = (
         (r,),
     ),
     passive(
-        "Safe passage",
-        "Give the red LED 320 Ω of series resistance using both resistors.",
-        "Two resistors aboard the same loop! I get the same current through both, and their resistance adds up "
-        "to my 320 Ω.",
-        "Both resistors belong in the lamp’s loop. Their values add up to 320 Ω.",
-        "Look for the two sets of stripes. Trace one path through both resistors and the lamp.",
+        "Optical link",
+        "Set the emitter current to the bench target. Use 320 Ω in its loop.",
+        "The emitter sends light across the gap. This test bench needs a steady drive current. "
+        "A beam can shine even when its drive is too high.",
+        "Both resistors belong in the emitter’s loop. Their values add up to 320 Ω.",
+        "Look for the two sets of stripes. Trace one path through both resistors and the emitter.",
         (resistance("R1 R2", 100), resistance("S1 S2", 220), diode),
         series,
         (r, s),

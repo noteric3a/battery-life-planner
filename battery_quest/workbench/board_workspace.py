@@ -10,7 +10,7 @@ from battery_quest.common.wire_picker import WirePicker, swatches
 from battery_quest.common.wiring import WIRE_COLORS, normalized_wire
 from battery_quest.island.aurora import flight_icon
 from battery_quest.island import island_board as board
-from battery_quest.island import packing_counter, radio_scanner, switch_control, task_meter, task_sheet, wire_controls
+from battery_quest.island import optical_bench, packing_counter, radio_scanner, switch_control, task_meter, task_sheet, wire_controls
 from battery_quest.island.echo_hint import echo_hand_probe_status
 from battery_quest.island.extractor_station import draw_extractor
 from battery_quest.island.fixtures import fixture_name
@@ -1330,6 +1330,8 @@ class BoardWorkspace:
                     and (reviewed or g.blocked_tick_at is not None or not g.circuit.error
                          or g.moving_wire and g.clock_instruction)):
                 self.memory_readout(c, g, reviewed)
+            elif g.number == optical_bench.STOP:
+                optical_bench.draw_wide(c, (472, 4, 304, 23), g.circuit)
             elif g.number == 16 and not g.installing:
                 draw_pump(g, pg.Rect(472, 4, 304, 23), compact=True)
             elif g.number == 9 and not g.installing:

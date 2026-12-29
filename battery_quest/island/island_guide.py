@@ -67,10 +67,9 @@ TOPICS = (
         "Reverse the LED in this protected circuit. Does it still light?",
     ),
     (
-        "Limiting current",
-        "My lamp and the resistors share the 5 V supply. Read their shares above the loop. "
-        "The same current sails through every part in series.",
-        "Add 220 Ω. Compare the two currents. Do the voltage drops change?",
+        "Driving an optical link",
+        "The emitter shines at both settings. Its drive current tells you whether it meets the bench target.",
+        "Add 220 Ω. Compare the currents and see which one meets the target.",
     ),
     (
         "Switches in series",

@@ -13,7 +13,7 @@ import pygame as pg
 from battery_quest.island.fixture_names import NAMES as NAMES, fixture_name as fixture_name
 
 HOUSINGS = {
-    0: "lantern", 1: "pier", 2: "sail", 3: "bridge", 4: "port starboard",
+    0: "lantern", 1: "pier", 2: "emitter", 3: "bridge", 4: "port starboard",
     6: "coral", 7: "moon", 8: "padlock", 9: "extractor_driver", 10: "message_receiver",
     11: "fog", 12: "storm", 13: "crate stack", 14: "signpost", 15: "beacon",
     16: "pump_driver", 17: "antenna", 18: "heart", 19: "buoy", 20: "west east",
@@ -43,7 +43,7 @@ CLOCK_ART = {
     "inspection_tag", "recheck_gate", "pack_one", "pack_two", "east", "west",
     "sos", "orbiter", "satellite", "rocket", "shuttle",
 }
-PIER_ART = {"lantern", "pier", "sail", "bridge", "port", "starboard", "reef", "coral"}
+PIER_ART = {"lantern", "pier", "sail", "emitter", "bridge", "port", "starboard", "reef", "coral"}
 FLASH_ART = {
     "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post", "hydrophone",
     "comet", "pass_reader", "boat", "repeater", "lifeboat", "message_receiver", "fog", "berth", "lock", "flags", "storm",
@@ -653,6 +653,17 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
             if frame:
                 r(6 - frame, 14, 4, 1, WHITE)
                 r(12 + frame * 2, 16, 3, 1, ICE)
+    elif name == "emitter":
+        panel(4, 3, 15, 13, "#508097")
+        r(6, 5, 9, 3, "#706d9c")
+        r(5, 16, 15, 2, GREY)
+        r(17, 6, 5, 7, INK)
+        r(18, 7, 3, 5, glass)
+        if lit:
+            r(12, 7, 4, 5, light)
+            r(23, 8, 3, 2, light)
+            if frame:
+                r(22 + frame % 2, 2 + frame, 3, 1, GOLD)
     elif name in ("sail", "boat", "berth"):
         if name != "berth":
             poly(INK, (1, 10), (25, 10), (20, 16), (6, 16))

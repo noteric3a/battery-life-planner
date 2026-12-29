@@ -2,7 +2,7 @@
 
 # Short names leave room for both terminal IDs on the compact library cards.
 NAMES = {
-    "pier": "Pier light", "sail": "Sailboat", "port": "Port buoy", "starboard": "Starboard buoy",
+    "pier": "Pier light", "sail": "Sailboat", "emitter": "Emitter", "port": "Port buoy", "starboard": "Starboard buoy",
     "crate": "One crate", "stack": "Two crates", "east": "East light", "west": "West light",
     "mooring": "Warning", "dock": "Ramp drive", "boat": "Relay boat", "repeater": "Dock lamp",
     "post": "Lamp post", "hydrophone": "Recorder", "red_tower": "Flat tower", "green_tower": "Peak tower",
