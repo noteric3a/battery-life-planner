@@ -2201,6 +2201,7 @@ class Run:
                 self.click(g.view.screen(board.point(g.pins["N"])), 1.05, .9)
                 self.click((830, 694), 1.45)
                 assert g.is_lit("L") and not g.circuit.error
+                self.recover_night_watch_enable()
             elif i == 8:
                 self.compare_gate_inputs()
                 self.video.mark("Two keys • Connect one input at a time")
@@ -2645,6 +2646,50 @@ class Run:
         assert before == (g.snapshot(), g.past, g.drafts.path.read_bytes())
         self.click((820, 694), 2.1, .85)
         assert g.snapshot() == original and g.is_lit("A")
+
+    def recover_night_watch_enable(self):
+        """Move the loose enable end while leaving the gate's end seated."""
+        g = self.g
+        self.frame_board(True)
+        self.video.mark("Night watch • Recover an enable lead on an empty strip")
+        pin, ground = g.pins["N-"], g.pins["-"]
+        original = normalized_wire(pin, ground)
+        route = board.paths(g)[original]
+        midpoints = (((a[0] + b[0]) // 2, (a[1] + b[1]) // 2) for a, b in pairwise(route))
+        select = next(point for point in midpoints if board.target_at(g, point) == (None, original))
+        count = len(g.wires)
+        empty = hole(0, 29, 0)
+        self.click(g.view.screen(select), .95, .55)
+        assert g.selected == original
+        self.click(WIRE_ENDS[original.index(ground)].center, 1.1, .55)
+        self.click(g.view.screen(board.point(empty)), 1.45, .75)
+        dangling = normalized_wire(pin, empty)
+        assert dangling in g.wires and len(g.wires) == count and not g.is_lit("L")
+        self.check(keyboard=True)
+        self.wait(2.55)
+        assert g.checked_repair_lead.wire == dangling and not g.stage and not g.hints
+        point, _, cue = g.indication
+        saved = g.snapshot(), g.past.copy(), g.drafts.path.read_bytes()
+
+        self.key(pg.K_s)
+        self.wait(1.55)
+        assert g.selected == dangling and not g.moving_wire
+        move = WIRE_ENDS[dangling.index(empty)].center
+        self.click(move, 1.6, .65)
+        assert g.moving_end == empty and g.start == pin and g.move_destination is None
+        self.key(pg.K_ESCAPE)
+        self.wait(1.35)
+        assert not g.moving_wire and g.checked_repair_lead.wire == dangling
+        assert (g.indication[0], g.indication[2]) == (point, cue)
+        assert saved == (g.snapshot(), g.past, g.drafts.path.read_bytes())
+
+        self.key(pg.K_s)
+        self.wait(.8)
+        self.click(move, 1.1, .4)
+        safe = hole(0, 12, TOP_MINUS)
+        self.click(g.view.screen(board.point(safe)), 2.05, .75)
+        assert not g.circuit.error and g.is_lit("L") and len(g.wires) == count
+        assert dangling not in g.wires and normalized_wire(pin, safe) in g.wires and not g.hints
 
     def try_optical_parallel(self):
         """Try a second path and compare its breaks before making a one-path repair."""

@@ -422,6 +422,8 @@ On your board, hover over the W transmitter or its card to see W and M on one vo
 
 **Enable NOT.** In **Night watch**, connect **N+** (power) to red **+** and **N−** (enable) to blue **−**. The gate lights green. Send a 0 to **N1** (input) to get a 1 at **N** (output). Try a 1 and watch the output change to 0 while the gate stays green. The trainer has an internal ground reference. In Sandbox you can drive **EN** with a button. A low signal enables the gate. High or disconnected EN leaves the output floating.
 
+**Recover an enable wire.** After **Check circuit**, **Start at N−** helps you begin at an unwired enable pin. If Check finds one jumper to an empty strip, choose **Select N− wire [S]**. Choose the end on the empty strip and move it while the **N−** end stays seated. Press **Esc** to put a lifted end back. When there are several possible paths, use **Explain** and follow the marked connection.
+
 **Trace the moon lamp.** If the gate is green and **L** shows **?**, look at the signal at **N**. A 0 at N is a real signal. When the lamp already has a resistor and a return to ground, **Check circuit** marks the loose pin on the lamp path. Follow the gap back to OUT.
 
 **Follow both flips.** In the **Night watch** and **Harbor relay** lessons, press **1** to change A or **E** to toggle enable. In Harbor relay, **E** affects only the second gate. The boat follows the first flip. The dock light follows the second and matches A. On the board, point at either readout above the boat and dock to trace its wire. Click the readout or press **F** for a close-up of that gate. A green case with **0** is enabled and sending a low signal. A dark case with **?** has no output signal.
