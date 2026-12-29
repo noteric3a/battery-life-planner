@@ -33,10 +33,12 @@ def tag(c, rect, pin, bit, selected):
     center(c, f"{pin}={value}", rect.center, 22 if rect.h < 28 else 25, INK if selected else tint)
 
 
-def draw(g, module, box):
+def draw(g, module, box, *, recorded_d=None):
     """Reserve the task line for the chip, or just the title when a warning needs that line."""
     c = g.c
     source, incoming, saved, paused, label = readout(g, module)
+    if recorded_d is not None:
+        incoming, paused, label = recorded_d, False, "Read"
     d, q = module.pins
     small = box.w < 400
     full = box.w > 500
@@ -68,7 +70,7 @@ def draw(g, module, box):
     x = left.right + (7 if small else 12)
     wave(c.screen, (x, mid - 6, w, 14), age)
     x += w + 7
-    if not small:
+    if not small or recorded_d is not None:
         size = 23 if full else 19
         while size > 15 and font(size).size(label)[0] > right.left - x - 6:
             size -= 1

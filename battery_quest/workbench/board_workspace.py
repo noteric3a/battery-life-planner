@@ -38,6 +38,7 @@ from battery_quest.island.pump_station import draw_pump
 from battery_quest.island.island_table import TABLE_BUTTON, can_locate, reviewed_row
 from battery_quest.island.island_troubleshooting import review_button
 from battery_quest.island.island_tutorial import draw_dock_portrait, draw_first_wire_steps, draw_link_progress
+from battery_quest.island.island_trials import tick_trace_label
 from battery_quest.meter_bay.bench_badges import badge
 from battery_quest.meter_bay.bench_instruments import POWER_SWITCH, compact_meter
 from battery_quest.meter_bay.meter_bay import BENCH_HINT, FIELD_GUIDE, LOG_READING, MeterBay
@@ -1440,7 +1441,7 @@ class BoardWorkspace:
             detail = "Open Parts to place the missing part." if g.installing else g.indication[2]
         elif not sandbox and g.missed_tick and g.can_inspect and not g.shown_hint:
             pin, value, goal = g.missed_tick.first_difference(g.level.outputs)
-            detail = f"Last Tick read {value} at {pin}. It needed {goal}. Follow the signal below."
+            detail = f"Last Tick read {value} at {pin}. It needed {goal}. Choose {tick_trace_label(g.circuit)}."
         legend = None
         if not sandbox and not self.drawer and g.clock_instruction:
             saved = "".join(str(g.bits[p]) for p in ("Q1", "Q0") if p in g.bits)
@@ -1959,6 +1960,11 @@ class BoardWorkspace:
         """Read a chip without hiding a wire or blocking the player's next click."""
         chip = g.level.modules[g.inspected_gate]
         memory = chip.label == "D flip-flop"
+        recorded_d = None
+        if memory and not sandbox and "Q1" in g.bits and g.missed_tick and g.can_inspect and not g.shown_hint:
+            pin, _, _ = g.missed_tick.first_difference(g.level.outputs)
+            chip = next(part for part in g.level.modules if part.label == "D flip-flop" and part.pins[0] == pin)
+            recorded_d = g.missed_tick.levels[pin]
         if (g.circuit.bare_leds or g.wire_marker
                 or not sandbox and (g.missed_tick or g.clock_instruction or g.guided_gap
                                     or not memory and g.circuit.short)):
@@ -1971,8 +1977,10 @@ class BoardWorkspace:
             box = pg.Rect(128, 28, 454, 36)
         else:
             box = pg.Rect(128, 29, 648, 35)
-        renderer = draw_memory_signal if memory else draw_gate_signal
-        self.diagram = renderer(g, chip, box)
+        if memory:
+            self.diagram = draw_memory_signal(g, chip, box, recorded_d=recorded_d)
+        else:
+            self.diagram = draw_gate_signal(g, chip, box)
 
     def scaled_board(self, photo, dest_size):
         """Double the pixels first so thin labels survive fractional window scaling."""

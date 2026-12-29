@@ -156,6 +156,32 @@ class MemoryReadoutChecks(BoardWindowFixture):
         self.assertLess(w.diagram.bottom, 29)
         self.assertIn("Q0=1", self.captions())
 
+    def test_two_bit_missed_tick_shows_the_sampled_input_even_over_the_other_chip(self):
+        cases = (
+            ("D0", "D1", "Q0 D1 L0 N1, Q1 L1", 2),
+            ("D1", "D0", "Q0 L0, Q1 N1 L1 D1", 1),
+        )
+        for failed, hovered, feedback, stored in cases:
+            with self.subTest(failed=failed):
+                self.begin(49)
+                g = self.g
+                layout = f"{feedback}, N D0, K0 R1, R2 -, K1 U1, U2 -"
+                for wire in build(g.pins, layout, alternate=True):
+                    for contact in wire:
+                        self.use(board.point(contact))
+                part = self.inspect(hovered)
+                self.key(pg.K_t)
+                self.assertIsNone(g.missed_tick)
+                self.key(pg.K_t)
+                self.assertEqual(g.memory_value(g.bits), stored)
+                self.assertEqual(g.missed_tick.first_difference(g.level.outputs), (failed, "0", "1"))
+                self.assertIs(g.level.modules[g.inspected_gate], part)
+                captions = self.captions()
+                self.assertIn(f"{failed}=0", captions)
+                self.assertIn(f"Q{failed[-1]}=0", captions)
+                self.assertIn("Read", captions)
+                self.assertFalse(any(text.startswith(hovered + "=") for text in captions))
+
     def test_forecast_stays_clickable(self):
         self.begin(49, True)
         g, w = self.g, self.ui
