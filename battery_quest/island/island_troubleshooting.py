@@ -116,6 +116,12 @@ def lessons(game, target):
             "An open input is neither zero nor one. A gate needs definite signals to do its job.",
             "Follow the connections at the marker. Look for the point where the signal path stops.",
         )
+    if game.checked_optical_parallel:
+        return (
+            "Your two resistors share both ends. Each branch can feed the emitter.",
+            "A series circuit lights it too. Which layout stays lit if one resistor opens?",
+            "On the board, choose Compare paths [B]. Try opening either resistor.",
+        )
     if game.marked_wire:
         repair = game.pier_fix
         if game.number == 4 and repair and repair.split and game.marked_wire == repair.wire:

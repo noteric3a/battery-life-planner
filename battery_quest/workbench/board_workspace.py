@@ -1712,7 +1712,7 @@ class BoardWorkspace:
         elif g.guided_gap and any(rect == GAP_BUTTONS[0] for rect, _ in c.targets):
             self.fragment(c, (940, GAP_BUTTONS[0].top - 2, 322, 43), (940, 688))
         elif g.can_explore_paths and any(rect == EXPLORE for rect, _ in c.targets):
-            self.button(c, QUICK, "Try a break   [B]   ·   Free", source=EXPLORE, picture="play")
+            self.button(c, QUICK, g.path_preview_label, source=EXPLORE, picture="play")
         elif g.moving_wire and g.swap_offer and any(rect == g.case_wire_button for rect, _ in c.targets):
             self.fragment(c, g.case_wire_button.inflate(0, 4), (953, 687))
         elif g.bits:

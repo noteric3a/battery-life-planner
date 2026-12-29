@@ -92,6 +92,62 @@ class BoardWindowFixture(unittest.TestCase):
 
 
 class BoardWindowChecks(BoardWindowFixture):
+    def test_optical_parallel_check_links_to_the_visible_read_only_comparison(self):
+        self.begin(2)
+        g = self.g
+        for jumper in build(g.pins, "+ R1 S1, A R2 S2, K -", alternate=True):
+            for contact in jumper:
+                self.use(board.point(contact))
+        self.assertFalse(g.checked_optical_parallel)
+        self.assertIn("Try a break", g.path_preview_label)
+        self.key(pg.K_RETURN, .85)
+        if g.mode == "flow":
+            self.key(pg.K_SPACE, .85)
+        self.frame()
+        self.assertTrue(g.checked_optical_parallel)
+        self.assertIn("Compare paths [B]", g.path_preview_label)
+        self.assertIn("Compare paths [B]", g.indication[2])
+        baseline = g.snapshot(), g.past.copy(), g.indication, g.hints, g.rating
+
+        self.use(EXPLORE.center)
+        self.assertEqual(g.mode, "paths")
+        self.key(pg.K_2)
+        self.assertEqual(g.preview.current.caption(2, g.preview.opened), "100 Ω")
+        self.assertEqual(g.preview.goal.caption(2, g.preview.opened), "No path")
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.past, g.indication, g.hints, g.rating), baseline)
+
+        self.key(pg.K_h, .8)
+        self.assertIn("share both ends", g.hint_visit.lines[0])
+        self.assertIn("Compare paths [B]", g.hint_visit.lines[-1])
+        self.key(pg.K_ESCAPE, .8)
+        self.key(pg.K_b)
+        self.assertEqual(g.mode, "paths")
+        self.assertFalse(g.preview.opened)
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((g.snapshot(), g.past, g.indication, g.hints, g.rating), baseline)
+
+    def test_optical_other_attempts_keep_their_existing_help(self):
+        for plan, comparison in ((BUILDS[2], True), ("+ R1, R2 A, K -", False), ("+ A, K -", False)):
+            with self.subTest(plan=plan):
+                self.begin(2)
+                g = self.g
+                for jumper in build(g.pins, plan, alternate=True):
+                    for contact in jumper:
+                        self.use(board.point(contact))
+                self.assertFalse(g.checked_optical_parallel)
+                self.assertEqual(g.can_explore_paths, comparison)
+                self.key(pg.K_RETURN, .85)
+                if g.mode == "flow":
+                    self.key(pg.K_SPACE, .85)
+                self.frame()
+                self.assertFalse(g.checked_optical_parallel)
+                if comparison:
+                    self.assertEqual((g.mode, g.rating), ("win", 3))
+                else:
+                    self.assertEqual(g.mode, "play")
+                    self.assertIsNone(self.ui.project(EXPLORE.center))
+
     def test_fog_check_marks_the_bypassing_feed_without_marking_the_not_input(self):
         for reversed_resistor in (False, True):
             with self.subTest(reversed_resistor=reversed_resistor):
