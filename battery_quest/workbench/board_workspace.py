@@ -366,7 +366,8 @@ class BoardWorkspace:
     def practice_open(owner):
         return owner is not None and owner.mode in (
             "lesson", "lab", "controls", "sheet", "clock_lab", "gate_lab", "nano_lab", "led_lab", "tick_replay", "memory_rows",
-            "fpga", "brief", "schematic", "paths", "selector", "part_picker", "dock_inspection", "ferry_goal", "parcel_sorter",
+            "fpga", "brief", "schematic", "paths", "selector", "selector_diagnosis", "part_picker", "dock_inspection",
+            "ferry_goal", "parcel_sorter",
         )
 
     def can_pause(self, app):

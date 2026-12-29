@@ -1,6 +1,10 @@
 """A one-board selector built from the lesson's stock parts and jumpers."""
 
 from battery_quest.common.wiring import TOP_MINUS, TOP_PLUS, hole, normalized_wire
+from battery_quest.island.island_circuit import Circuit, pin_holes
+
+
+SELECTOR_STOP = 14
 
 
 _SLOTS = (
@@ -41,6 +45,20 @@ _JUMPERS = (
 def install(g):
     """Place the working selector on a fresh Choose a route attempt."""
     g.slots = list(_SLOTS)
-    g.wires = {normalized_wire(hole(0, *a), hole(0, *b)): "Auto" for a, b in _JUMPERS}
+    g.wires = dict.fromkeys(_jumpers(), "Auto")
     g.bits.update(A=0, B=0, C=0)
     g.update()
+
+
+def _jumpers():
+    return tuple(normalized_wire(hole(0, *a), hole(0, *b)) for a, b in _JUMPERS)
+
+
+def service_circuit(lesson, grounded=None):
+    """Isolate a data lead from its button before wiring its gate end to 0 V."""
+    pins = pin_holes(lesson, _SLOTS)
+    wires = list(_jumpers())
+    if grounded:
+        index, gate = {"A": (0, "P1"), "B": (1, "T2")}[grounded]
+        wires[index] = normalized_wire(pins["-"], pins[gate])
+    return Circuit(lesson, pins, wires)

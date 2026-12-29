@@ -15,6 +15,7 @@ from battery_quest.common.wiring import hole, normalized_wire, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import island_polarity, selector_board, short_result, supply_note, wire_reshape, wire_shape_store
 from battery_quest.island.route_reference import Reference as SelectorReference
+from battery_quest.island.selector_diagnosis import SelectorDiagnosis
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
 from battery_quest.island import message_receiver, sensor_sampler, switch_control, tag_reader
@@ -624,6 +625,7 @@ class Campaign(BoardEditor):
         self.base_level = ALL_LEVELS[i] if base_level is None else base_level
         self.level = self.base_level
         self.selector = None
+        self.selector_diagnosis = None
         self.extra_gates = ()
         self.inventory_page = 0
         self.program = "Copy"
@@ -1003,8 +1005,14 @@ class Campaign(BoardEditor):
         if self.can_record:
             return "Check task"
         if self.ready and (self.trials or self.number in PROBES):
-            return "Finish level"
+            return "Inspect relay" if self.needs_selector_diagnosis else "Finish level"
         return "Check circuit"
+
+    @property
+    def needs_selector_diagnosis(self):
+        return self.number == selector_board.SELECTOR_STOP and (
+            self.selector_diagnosis is None or not self.selector_diagnosis.done
+        )
 
     @property
     def drawbridge_checked(self):
@@ -2389,7 +2397,7 @@ class Campaign(BoardEditor):
             self.message = (
                 "Task checked. The checklist shows what to try next."
                 if self.trial
-                else "All tasks checked. Choose Finish level."
+                else f"All tasks checked. Choose {self.check_caption}."
             )
             return
         if self.trial:
@@ -2409,6 +2417,12 @@ class Campaign(BoardEditor):
 
     def complete(self):
         """End the attempt, start the celebration and record its score."""
+        if self.needs_selector_diagnosis:
+            if self.selector_diagnosis is None:
+                self.selector_diagnosis = SelectorDiagnosis(self.base_level)
+            self.mode = "selector_diagnosis"
+            self.c.targets.clear()
+            return
         self.reset_tools()
         self.won = True
         self.mode = "win"
@@ -2437,6 +2451,12 @@ class Campaign(BoardEditor):
         elif self.mode == "dock_inspection":
             self.mode = "lesson"
             self.inspection = None
+        elif self.mode == "selector_diagnosis":
+            self.mode = "play"
+            if self.selector:
+                self.mode = "selector"
+            else:
+                self.open_selector()
         elif self.mode == "parcel_sorter":
             self.mode = "win"
             self.parcel_sorter = None
@@ -2484,8 +2504,8 @@ class Campaign(BoardEditor):
         if self.mode == "map" and self.homecoming_map_pending:
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
-                and {"fpga", "selector", "tick_replay", "memory_rows", "gate_lab", "part_picker", "dock_inspection",
-                     "parcel_sorter"}.intersection(
+                and {"fpga", "selector", "selector_diagnosis", "tick_replay", "memory_rows", "gate_lab",
+                     "part_picker", "dock_inspection", "parcel_sorter"}.intersection(
                     (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
@@ -2523,6 +2543,9 @@ class Campaign(BoardEditor):
             return
         if self.mode == "dock_inspection":
             self.inspection.event(self, event)
+            return
+        if self.mode == "selector_diagnosis":
+            self.selector_diagnosis.event(self, event)
             return
         if self.mode == "parcel_sorter":
             self.parcel_sorter.event(event)
@@ -2875,6 +2898,8 @@ class Campaign(BoardEditor):
             self.draw_win()
         elif self.mode == "selector":
             self.selector.draw()
+        elif self.mode == "selector_diagnosis":
+            self.selector_diagnosis.draw(self)
         elif self.mode == "dock_inspection":
             self.inspection.draw(self)
         elif self.mode == "parcel_sorter":
