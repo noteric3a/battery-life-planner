@@ -4643,7 +4643,18 @@ class Run:
         assert ferry.time == 0
         assert (ferry.plan, ferry.beats, ferry.history, ferry.focus) == draft
         assert watch_save.read_bytes() == saved_plan
+        self.video.mark("Battery Watch • Keep a charge for dawn")
+        # A separate flash guides West 2, but the fifth flash empties the battery.
+        self.window_click(watch.switch(FERRY, WEST, 3).center, 1.6, .55)
+        self.window_click(watch.RUN.center, 4, .5)
+        assert ferry.time == FERRY.length and len(ferry.current.guided) == len(FERRY.boats)
+        assert ferry.current.remaining == 0 and not ferry.won
+        self.key(pg.K_ESCAPE)
+        self.wait(1.45)
+        assert ferry.time == 0
+        # One flash at time 2 falls in both west arrival windows.
         self.window_click(watch.switch(FERRY, WEST, 1).center, .9, .5)
+        self.window_click(watch.switch(FERRY, WEST, 3).center, .9, .5)
         self.window_click(watch.switch(FERRY, WEST, 2).center, 1.9, .5)
         self.window_click(watch.column(FERRY, 4).center, 2.6, .4)
         assert ferry.time == 4 and ferry.current.remaining == 2
