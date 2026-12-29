@@ -752,7 +752,7 @@ class BoardEditor:
                 and pier_wire_conflict(self.wiring_circuit, self.start, end))
 
     def move_end(self, wire, end, *, marked=False):
-        """Hold the opposite contact. The original wire stays connected until the drop."""
+        """Keep the opposite contact seated. Commit the replacement wire only on drop."""
         active = self.wire_marker if marked else self.selected
         if (self.mode != "play" or wire != active or wire not in self.wires or end not in wire
                 or self.view.space or self.view.pan_button is not None or self.dock or self.tips is not None):

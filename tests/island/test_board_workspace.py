@@ -3640,9 +3640,27 @@ class BoardWindowChecks(BoardWindowFixture):
         self.use(MOVE_MARKED[g.wire_marker.index(g.pins["T1"])].center)
         self.assertEqual(g.guided_gap, ("K1", "-"))
         self.assertIsNotNone(self.ui.project(GAP_BUTTONS[1].center))
+
+        def gap_labels():
+            with patch.object(g.c, "button", wraps=g.c.button) as drawn:
+                self.frame()
+            return tuple(call.args[1] for call in drawn.call_args_list if call.args[0] in GAP_BUTTONS)
+
+        before = g.snapshot(), len(g.past), g.drafts.path.read_bytes()
+        self.assertEqual((g.moving_end, g.start), (g.pins["T1"], g.pins["K1"]))
+        self.assertEqual(gap_labels(), ("Stays K1", "Find blue −"))
+        self.key(pg.K_x)
+        self.assertEqual((g.moving_end, g.start), (g.pins["K1"], g.pins["T1"]))
+        self.assertEqual(gap_labels(), ("Stays T1", "Find red +"))
+        self.key(pg.K_x)
+        self.assertEqual(gap_labels(), ("Stays K1", "Find blue −"))
+        self.assertEqual((g.snapshot(), len(g.past), g.drafts.path.read_bytes()), before)
+
         self.use(board.point(g.pins["-"]))
         self.assertTrue(g.is_lit("A1") and not g.is_lit("A2"))
         self.use(board.point(g.pins["T1"]))
+        self.assertIsNone(g.moving_wire)
+        self.assertEqual(gap_labels(), ("Holding T1", "Find red +"))
         self.use(GAP_BUTTONS[1].center)
         self.assertGreater(g.view.zoom, 1)
         self.assertEqual(g.start, g.pins["T1"])
