@@ -16,7 +16,7 @@ from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import (
-    button_sheet, campaign, dock_transfer, island_board, island_polarity, memory_sheet, mooring_harness, pier_practice,
+    button_sheet, campaign, dock_transfer, island_board, island_polarity, island_sheet, mooring_harness, pier_practice,
     reef_check, rescue_clock, route_guide, selector_diagnosis, selector_round,
 )
 from battery_quest.island.gate_display import TRACE
@@ -5001,9 +5001,9 @@ class CampaignChecks(unittest.TestCase):
                         self.assertEqual([p.number for p in pins], list(range(1, len(pins) + 1)))
                     self.click((665, 645))
                     self.assertEqual(g.mode, "sheet")
-                    if n == rescue_clock.STOP:
+                    if g.focused_practice_available:
                         self.assertTrue(g.sheet_practice)
-                        self.click(memory_sheet.FULL_REFERENCE.center)
+                        self.click(island_sheet.FULL_REFERENCE.center)
                         self.assertFalse(g.sheet_practice)
                     if n == 14:
                         # The selector key is the only lesson sheet. Inspect parts in Wiring.

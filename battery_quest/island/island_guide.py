@@ -9,7 +9,7 @@ from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
-from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, part_picker
+from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, not_sheet, part_picker
 from battery_quest.island import dock_inspection, inspection_belt, radio_scanner, sensor_sampler, tag_reader
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
@@ -1574,7 +1574,8 @@ def draw_datasheet(game):
         route_reference.draw(game)
         return
     if game.sheet_practice:
-        memory_sheet.draw_focus(game)
+        sheet = not_sheet if game.sheet_module.enable else memory_sheet
+        sheet.draw_focus(game)
         return
     c, level = game.c, game.level
     c.board_buttons = True
@@ -1590,8 +1591,6 @@ def draw_datasheet(game):
         c.button(tick_replay.OPEN, "Replay Tick  [V]", game.replay_tick, GOLD, INK, picture="play")
     if game.sheet_module.label == "D flip-flop":
         clock_control(c, clock_lab.OPEN, "Clock practice", game.compare_memory, "C", MINT, 24)
-        if memory_sheet.focus_available(game):
-            clock_control(c, memory_sheet.PART_PRACTICE, "Part practice", game.toggle_sheet_practice, "D", FOAM, 23)
     elif game.sheet_module.is_controller:
         clock_control(c, nano_lab.OPEN, "Nano pin map", game.explore_nano, "N", MINT, 23)
     elif gate_lab.available(game):
@@ -1600,6 +1599,8 @@ def draw_datasheet(game):
         clock_control(c, led_lab.OPEN, "Current practice", game.compare_current, "C", MINT, 22)
     else:
         c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
+    if game.focused_practice_available:
+        clock_control(c, island_sheet.PART_PRACTICE, "Part practice", game.toggle_sheet_practice, "D", FOAM, 23)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
     c.text(topic(game.number)[0], 97, 81, 28, PRINT)
     board_text.show(c, (478, 85, 704, 40), level.goal, PRINT, maximum=22, rows=2)

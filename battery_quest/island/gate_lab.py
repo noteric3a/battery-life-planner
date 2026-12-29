@@ -185,8 +185,10 @@ class GateLab:
         center(c, f"{m.power}   Power   5 V", (199, 405), 23, WHITE)
         if m.enable:
             on = game.pin_enabled
+            level = game.pin_enable_level
             c.box((332, 380, 250, 50), "#205886" if on else TILE)
-            center(c, f"{m.enable}   EN   " + ("0 V" if on else "off"), (457, 405), 23, WHITE)
+            center(c, f"{m.enable}   EN   " + (f"{5 * level} V" if level is not None else "off"),
+                   (457, 405), 23, WHITE)
             control(c, ENABLE, "Disable" if on else "Enable", partial(self.change, game, "enable"),
                     "E", GOLD if on else MINT, 25)
         else:
