@@ -17,7 +17,7 @@ from battery_quest.island import island_polarity, selector_board, short_result, 
 from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
-from battery_quest.island import message_receiver, switch_control, tag_reader
+from battery_quest.island import message_receiver, sensor_sampler, switch_control, tag_reader
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -2047,6 +2047,11 @@ class Campaign(BoardEditor):
             if channel is not None:
                 action = "held" if channel == radio_scanner.channel(self, sampled) else "tuned to"
                 self.message = f"Radio {action} {radio_scanner.CHANNELS[channel]}. Q0 = {new}."
+        elif self.number == sensor_sampler.STOP:
+            before, now = sensor_sampler.level(self, sampled), sensor_sampler.level(self, self.live)
+            if result := sensor_sampler.edge(before, now):
+                action = "stayed at" if before == now else "rose to" if now else "fell to"
+                self.message = f"{result}. L {action} {now}."
         elif self.number == tag_reader.STOP:
             pulse = tag_reader.command(self.circuit, sampled)
             if pulse in ("0", "1"):

@@ -1,7 +1,7 @@
 """Replay a board capture without clocking the lesson or the practice pins."""
 
 from battery_quest.common.wiring import hole, normalized_wire, strip
-from battery_quest.island import tick_replay
+from battery_quest.island import sensor_sampler, tick_replay
 from battery_quest.island.island_drafts import saved_fault_hole
 from battery_quest.island.island_entry import clock_readings
 from battery_quest.island.island_trials import tick_trace_label
@@ -181,6 +181,39 @@ class TickReplayTests(BoardWindowFixture):
             self.assertEqual(first == pg.image.tobytes(area, "RGB"), still)
             self.click(tick_replay.NEXT.center)
             self.assertEqual(g.replay.page, 0)
+
+    def test_backbeat_sensor_only_samples_a_rising_output(self):
+        plan = BUILDS[41]
+        for wiring in (plan, "Q0 N1 R2, N D0, R1 L, K -"):
+            with self.subTest(wiring=wiring):
+                g = self.wired(41, wiring)
+                self.assertEqual(sensor_sampler.readings(g), (None, 0, 1, False))
+                for i, expected in enumerate((sensor_sampler.SAMPLE, sensor_sampler.REARM, sensor_sampler.SAMPLE)):
+                    g.tick()
+                    before, now, after, paused = sensor_sampler.readings(g)
+                    self.assertEqual(sensor_sampler.edge(before, now), expected)
+                    self.assertEqual(after, before)
+                    self.assertFalse(paused)
+                    self.assertEqual(g.stage, min(i + 1, 2))
+                before = g.snapshot(), g.bits.copy(), g.stage, g.hints
+                g.drafts.save(g)
+                g.begin(41)
+                self.assertTrue(g.drafts.restore(g))
+                self.assertEqual(sensor_sampler.readings(g), (None, 1, 0, False))
+                self.assertEqual((g.snapshot(), g.bits, g.stage, g.hints), before)
+
+        g = self.wired(41)
+        bypass = normalized_wire(g.pins["Q0"], g.pins["D0"])
+        g.remove(normalized_wire(g.pins["N"], g.pins["D0"]))
+        self.assertEqual(sensor_sampler.readings(g), (None, 0, None, True))
+        g.wires[bypass] = "Auto"
+        g.update()
+        for bit in (0, 1):
+            g.bits["Q0"] = bit
+            g.tick()
+            self.assertEqual(sensor_sampler.readings(g), (bit, bit, bit, False))
+            self.assertEqual(sensor_sampler.edge(bit, bit), sensor_sampler.HOLD)
+            self.assertEqual(g.stage, 0)
 
     def test_backbeat_locates_the_wire_returning_the_same_bit(self):
         bypass = BUILDS[41].replace("N D0", "Q0 D0")

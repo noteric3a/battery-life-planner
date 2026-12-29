@@ -36,6 +36,7 @@ Find these stops on the campaign map as you unlock them. Try the comparisons in 
 
 - **Logic Grove · Level 13 · Quiet water.** Turn on request **C**, then start motor **A**. Stop it and try motor **B**. Watch the recorder switch between **Recording** and **Idle**. **Interference** means the recorder kept running while a motor was on. Use **Check** to trace the signal to the recorder.
 - **Logic Grove · Level 16 · Radio check.** Find a message the receiver accepts. Flip one switch, then another, and compare **Accept** and **Resend**. The third switch, **C**, represents an extra bit sent with the message to help detect a change.
+- **Clockwork Hall · Level 34 · Backbeat.** Press **Tick [T]** three times on a working board. The sensor takes a sample as its clock rises, gets ready as it falls, and takes the next sample on the third Tick. Compare the last event with the next expected one. A clock signal that stays high or low gives no new sample.
 - **Aurora Atoll · Level 42 · Dock tag reader.** Use **A** to put a pass in the slot and **Tick** to save whether it’s there. Try taking the pass out and putting it back between Ticks. Then try again with a Tick while the slot is empty. Compare the reader’s response.
 
 **No signal** means the device cannot read its input. A circuit can also send a valid **0 V** that leaves the recorder idle or tells the receiver to ask for a resend.

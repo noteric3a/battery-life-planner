@@ -10,7 +10,7 @@ from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
 from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, part_picker
-from battery_quest.island import dock_inspection, inspection_belt, radio_scanner, tag_reader
+from battery_quest.island import dock_inspection, inspection_belt, radio_scanner, sensor_sampler, tag_reader
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -258,8 +258,8 @@ GATE_STEPS = {
         ("0", "Now turn A off. I hold the lamp until the next beat. Please press Tick."),
     ),
     41: (
-        ("", "I prepare the opposite bit at D0. Please press Tick to give Q0 its cue."),
-        ("", "The new Q0 prepares the next D0. One more Tick, and I return to my first pose."),
+        ("", "Press Tick. Watch for the sensor clock to rise from 0 to 1."),
+        ("", "Press Tick again. What happens to the sensor when L falls?"),
     ),
     42: (
         ("10", "Turn Scan A on. Tick once and see which channel the radio tunes to."),
@@ -477,6 +477,9 @@ class Example:
             channel = radio_scanner.CHANNELS[lights["L"]]
             action = "held" if self.before_lamp == lights["L"] else "tuned to"
             return f"The radio {action} {channel}. Q0 now holds {stored}. Choose Next."
+        if self.index == sensor_sampler.STOP:
+            result = sensor_sampler.edge(self.before_lamp, lights["L"])
+            return f"{result}. Q0 now holds {stored}. Choose Next."
         if self.index == tag_reader.STOP:
             reader = tag_reader.STATES[str(lights["L"])]
             memory = f"Q0 saved {stored}." if self.clocked else f"Q0 still holds {stored}."
@@ -1066,6 +1069,11 @@ def guide_intro(game):
             age = (game.now - (demo.started if demo.started is not None else game.now)
                    if demo.clocked and demo.before_lamp != now and not c.reduced_motion else None)
             radio_scanner.draw_pair(c, (76, 486, 451, 90), now, demo.result["D0"], age=age)
+        elif n == sensor_sampler.STOP:
+            wrap(c, words, (76, 380, 451, 91), 24, WHITE, 3, dialogue=True)
+            age = (game.now - demo.started
+                   if demo.clocked and demo.started is not None and not c.reduced_motion else None)
+            sensor_sampler.draw(c, (76, 476, 451, 119), demo.before_lamp, demo.result["L"], demo.result["D0"], age=age)
         elif n == inspection_belt.STOP:
             wrap(c, words, (76, 378, 451, 93), 24, WHITE, 3, dialogue=True)
             age = (game.now - demo.started
