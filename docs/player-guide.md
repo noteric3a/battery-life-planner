@@ -971,6 +971,8 @@ In introductory experiments and after a hint, a gold ring suggests a probe posit
 | 11–15 · Current | With power off, open the indicated link. Select **mA**, put the tips across the gap and restore power. Compare branch and total currents. |
 | 16–20 · Oscilloscope | Switch to **Scope**. Compare the DC average with a live trace, adjust **ms/div** and freeze a cycle. Test a filter at 100 Hz and 2,000 Hz. |
 
+In **Backwards**, the two worked readings unlock **Test the dock sockets**. Put a probe on each contact and use the signed reading to predict the voltage at the indicator plug. **Test plug [Enter]** shows what the indicator sees. If the reading surprises you, **Try again** keeps both probes in place. **Readings [Esc]** returns to the worked example, and **Map [M]** saves the current socket check.
+
 Hover over a hole to see which other holes connect to it through strips and jumpers. In **Two paths**, try hovering over A. The green rings also mark D and the positive rail. All three share a connection.
 
 Click a hole for red, then another for black. You can also touch a bare metal lead or a rail label. To keep the black reference in place while checking several points, choose **Move red** and click the new hole. **Move black** works the same way. Esc or a right-click cancels a move. A right-click with no move pending clears both tips. Switch off power before moving a current probe.

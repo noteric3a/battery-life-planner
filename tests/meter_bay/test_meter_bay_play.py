@@ -20,13 +20,14 @@ from battery_quest.common.wiring import hole
 from battery_quest.island.island_board import RAIL_PADS, point
 from battery_quest.island.island_entry import CANCEL, ENTER, START_OVER
 from battery_quest.meter_bay import (
-    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, display_voltage, filter_tuning,
+    bench_board, bench_instruments, bench_keys, bench_map, cargo_camera, display_voltage, dock_polarity, filter_tuning,
     pedal_resistors, power_audit, receiver_calibration, recorder_feed, sensor_cartridge, sensor_check, triple_t,
 )
 from battery_quest.meter_bay.bench_board import connected_pads, pad
 from battery_quest.meter_bay.bench_compare import LILAC, REFERENCE, comparison
 from battery_quest.meter_bay.bench_demo import HIGH, TRY
 from battery_quest.meter_bay.bench_drafts import LabDrafts, restore, snapshot
+from battery_quest.workbench.preferences import MAP_GEAR
 from battery_quest.meter_bay.bench_instruments import (
     GRID, MODE_KEYS, PANEL, POWER_SWITCH, SCOPE_FREEZE, SCOPE_LESS, SCOPE_MORE, crowded_trace, scope_gap,
     compact_value, scope_marks, scope_point, scope_sample,
@@ -896,6 +897,96 @@ class MeterBayPlay(unittest.TestCase):
         self.assertNotIn(19, bay.best)
         self.app.advance(.28)
         self.click(receiver_calibration.LOG.center)
+
+    def finish_dock_checks(self, bay):
+        level = dock_polarity
+        self.assertEqual(bay.screen, level.SCREEN)
+        trial = bay.dock_job
+        for _ in level.SOCKETS:
+            square = trial.socket.contacts.index(trial.socket.square)
+            self.click(level.PADS[square].center)
+            self.click(level.PADS[1 - square].center)
+            self.click(level.PREDICTIONS[int(trial.reading < 0)].center)
+            self.click(level.COMMIT.center)
+            self.assertTrue(trial.correct)
+            self.app.advance(.28)  # Let the Test press settle before using the same button again.
+            self.click(level.COMMIT.center)
+        self.assertEqual(bay.screen, "win")
+
+    def test_dock_prediction_uses_the_measured_socket_and_survives_leaving(self):
+        level = dock_polarity
+        bay = self.start_lab(level.LEVEL)
+        directory = bay.path.parent
+        bay.path.write_text(json.dumps(bay.best), encoding="utf-8")
+        for key in (pg.K_a, pg.K_b, pg.K_RETURN, pg.K_RETURN, pg.K_s, pg.K_RETURN):
+            self.key(key)
+        with patch.object(level, "randrange", return_value=3):
+            self.key(pg.K_RETURN)
+        self.assertEqual((bay.screen, bay.session.history), (level.SCREEN, ["5.00 V", "-5.00 V"]))
+        trial = bay.dock_job
+        for key in (pg.K_a, pg.K_b, pg.K_RETURN, pg.K_1, pg.K_f, pg.K_2, pg.K_f):
+            self.key(key)
+        self.assertEqual((trial.tested, trial.readings, trial.dock_voltage), (False, 0, None))
+        self.assertNotIn(level.LEVEL, bay.best)
+
+        self.key(pg.K_DOWN)
+        self.assertEqual((trial.prediction, trial.dock_voltage), (-1, None))
+        self.key(pg.K_RETURN)
+        self.assertEqual((trial.tested, trial.correct, trial.dock_voltage), (True, False, 5))
+        self.key(pg.K_m)
+        bay = self.open_bay(directory)
+        self.click_stop(level.LEVEL)
+        self.app.advance(.28)
+        self.app.draw()
+        trial = bay.dock_job
+        self.assertEqual((trial.tips, trial.tested, trial.prediction), (["A", "B"], True, -1))
+        for key in (pg.K_RETURN, pg.K_UP, pg.K_RETURN, pg.K_RETURN, pg.K_c, pg.K_d):
+            self.key(key)
+        self.assertEqual((trial.tips, trial.reading, trial.readings), (["C", "D"], 5, 1))
+        self.key(pg.K_ESCAPE)
+        self.assertEqual((bay.screen, bay.session.history), ("bench", ["5.00 V", "-5.00 V"]))
+        self.key(pg.K_RETURN)
+        self.assertEqual((bay.screen, trial.tips), (level.SCREEN, ["C", "D"]))
+        self.key(pg.K_UP)
+        self.key(pg.K_RETURN)
+        self.assertEqual((trial.dock_voltage, trial.correct, trial.readings), (-5, False, 1))
+        self.key(pg.K_RETURN)
+        self.key(pg.K_DOWN)
+        self.key(pg.K_RETURN)
+        self.assertTrue(trial.ready)
+        self.assertNotIn(level.LEVEL, bay.best)
+        self.key(pg.K_RETURN)
+        self.assertEqual((bay.screen, bay.best[level.LEVEL], bay.session.hints), ("win", 3, 0))
+        self.assertTrue(level.DockPolarity.from_record(bay.drafts.completed[level.LEVEL][level.SCREEN]).ready)
+        with patch("battery_quest.meter_bay.meter_bay.draw_victory") as draw:
+            bay.draw_win()
+        self.assertEqual(draw.call_args.kwargs["readings"], 4)
+
+    def test_dock_settings_covers_probes_in_both_motion_modes(self):
+        level = dock_polarity
+        for reduced in (False, True):
+            with self.subTest(reduced_motion=reduced):
+                bay = self.start_lab(level.LEVEL)
+                self.app.settings["reduced_motion"] = self.app.canvas.reduced_motion = reduced
+                for key in (pg.K_a, pg.K_b, pg.K_RETURN, pg.K_RETURN, pg.K_s, pg.K_RETURN, pg.K_RETURN):
+                    self.key(key)
+                self.assertEqual(bay.screen, level.SCREEN)
+                self.assertFalse(level.MAP.colliderect(MAP_GEAR))
+                self.click(MAP_GEAR.center)
+                self.app.draw()
+                self.assertTrue(self.app.settings_open)
+                self.assertTrue(self.app.settings_covers)
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_a, mod=0))
+                self.assertEqual(bay.dock_job.tips, [None, None])
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_ESCAPE, mod=0))
+                self.assertFalse(self.app.settings_open)
+                self.app.event(pg.event.Event(pg.KEYDOWN, key=pg.K_a, mod=0))
+                self.app.event(pg.event.Event(pg.MOUSEBUTTONDOWN, pos=level.PADS[1].center, button=1))
+                self.assertEqual(bay.dock_job.tips, [None, None])
+                self.app.advance(.28)
+                self.app.draw()
+                self.key(pg.K_a)
+                self.assertEqual(bay.dock_job.tips, ["A", None])
 
     def fit_display_voltage(self, bay, return_pad=3):
         check = bay.display_job
@@ -3727,6 +3818,7 @@ class MeterBayPlay(unittest.TestCase):
             self.click(BUTTONS["swap"])
             self.click(LOG_OR_NEXT)
             self.click(LOG_OR_NEXT)
+            self.finish_dock_checks(bay)
             self.assertEqual(bay.best, {1: 3, 2: 2})
             bay = self.open_bay(directory)
             self.assertEqual(set(bay.drafts.entries), {1})
@@ -3905,6 +3997,8 @@ class MeterBayPlay(unittest.TestCase):
                     self.assertTrue(bay.session.logged)
                     if n < 3:
                         self.click(LOG_OR_NEXT)
+                        if n == dock_polarity.LEVEL:
+                            self.finish_dock_checks(bay)
                         self.click((790, 618))
             bay = self.open_bay(directory)
             self.assertEqual(set(bay.drafts.entries), {1})
@@ -3919,7 +4013,8 @@ class MeterBayPlay(unittest.TestCase):
             bay = self.open_bay(directory)
             self.click_stop(2)
             self.assertEqual(bay.session.history, ["5.00 V", "-5.00 V"])
-            self.click(LOG_OR_NEXT)
+            self.assertTrue(bay.dock_job.ready)
+            self.click(dock_polarity.COMMIT.center)
             self.click((790, 618))
             self.assertEqual((bay.number, bay.session.history, bay.rating), (3, ["2.50 V"], 2))
             self.click(LOG_OR_NEXT)
@@ -4693,6 +4788,7 @@ class MeterBayPlay(unittest.TestCase):
                     self.click(BUTTONS[token] if token in BUTTONS else point(pad(token)))
                 self.click(LOG_OR_NEXT)
                 self.click(LOG_OR_NEXT)
+            self.finish_dock_checks(bay)
             self.assertEqual(bay.screen, "win")
             setup = bay.session.settings()
             for reopen in (False, True):
@@ -4707,6 +4803,7 @@ class MeterBayPlay(unittest.TestCase):
                 self.assertAlmostEqual(bay.session.read().value, -5)
                 self.click(LOG_OR_NEXT)
                 self.click(LOG_OR_NEXT)
+                self.finish_dock_checks(bay)
                 self.assertEqual(bay.screen, "win")
                 self.assertEqual(bay.best[2], 3)
 
@@ -4799,6 +4896,8 @@ class MeterBayPlay(unittest.TestCase):
                         self.click(rect.center)
                     self.assertTrue(check.ready)
                     self.click(sensor_cartridge.FINISH.center)
+                if number == dock_polarity.LEVEL:
+                    self.finish_dock_checks(bay)
                 if number == display_voltage.LEVEL:
                     self.fit_display_voltage(bay)
                 if number == pedal_resistors.LEVEL:

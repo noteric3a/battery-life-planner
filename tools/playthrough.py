@@ -79,7 +79,8 @@ from battery_quest.island import (
 from battery_quest.island import parcel_sorter, scale_bench, selector_xray, switch_control
 from battery_quest.island.scale_circuit import BALANCE_BRIDGE
 from battery_quest.meter_bay import (
-    bench_keys, cargo_camera, display_voltage, filter_tuning, pedal_resistors, power_audit, receiver_calibration, recorder_feed,
+    bench_keys, cargo_camera, display_voltage, dock_polarity, filter_tuning, pedal_resistors, power_audit,
+    receiver_calibration, recorder_feed,
     sensor_cartridge,
     sensor_check,
 )
@@ -5468,6 +5469,34 @@ class Run:
         assert trial.ready and bay.number not in bay.best
         self.click(receiver_calibration.LOG.center, .9)
 
+    def check_dock_sockets(self):
+        """Read the socket with reversed probes, then apply the sign at the next dock."""
+        bay = self.g.bay
+        level = dock_polarity
+        trial = bay.dock_job
+        assert bay.screen == level.SCREEN
+        self.video.mark("Backwards • Check the dock sockets")
+        self.wait(1.1)
+        round_pad = trial.socket.contacts.index(trial.socket.circle)
+        self.click(level.PADS[round_pad].center, .7)
+        self.click(level.PADS[1 - round_pad].center, 1.2)
+        raw_sign = int(trial.reading < 0)
+        self.click(level.PREDICTIONS[raw_sign].center, .75)
+        self.click(level.COMMIT.center, 1.65)
+        assert trial.tested and not trial.correct and trial.dock_voltage == -trial.reading
+        self.click(level.COMMIT.center, .8)
+        self.click(level.PREDICTIONS[1 - raw_sign].center, .7)
+        self.click(level.COMMIT.center, 1.6)
+        assert trial.readings == 1 and bay.number not in bay.best
+        self.click(level.COMMIT.center, .85)
+        square_pad = trial.socket.contacts.index(trial.socket.square)
+        self.click(level.PADS[square_pad].center, .75)
+        self.click(level.PADS[1 - square_pad].center, 1.1)
+        self.click(level.PREDICTIONS[int(trial.reading < 0)].center, .75)
+        self.click(level.COMMIT.center, 1.45)
+        assert trial.ready and bay.number not in bay.best
+        self.click(level.COMMIT.center, .9)
+
     def set_display_voltage(self):
         bay = self.g.bay
         trial = bay.display_job
@@ -5557,6 +5586,8 @@ class Run:
                 self.wait(1.25)
                 self.compare_bench(number)
                 self.match_the_cartridge()
+            elif number == dock_polarity.LEVEL:
+                self.check_dock_sockets()
             elif number == display_voltage.LEVEL:
                 self.set_display_voltage()
             elif number == pedal_resistors.LEVEL:
