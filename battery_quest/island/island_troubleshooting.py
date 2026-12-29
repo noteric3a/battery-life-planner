@@ -110,6 +110,13 @@ def lessons(game, target):
             "A gate or button needs a complete power path before its output can carry a signal.",
             "Follow the marked supply path. Check where the jumper and its strip actually lead.",
         )
+    if (clue := game.logic_check) and clue.unwired and target == circuit.fault_hole:
+        enable = clue.gate.enable
+        return (
+            f"No wire reaches {enable} (EN). {clue.gate.power} still powers NOT.",
+            "EN needs a definite signal before OUT can send a bit.",
+            f"Start a wire at {enable}. What signal should EN get?",
+        )
     if circuit.floating_input and game.pins[circuit.floating_input] == target:
         return (
             f"Check found that {pin} has no definite signal.",
