@@ -4721,10 +4721,9 @@ class Run:
         self.video.mark("Aurora launch • Keep the power lead in hand")
         self.click(g.view.screen(shapes[1][1]), 1.05)
         assert g.selected == power
-        self.key(pg.K_LEFT)
-        self.wait(.85)
+        self.click(WIRE_ENDS[0].center, .85)
         seated = g.start
-        assert seated is not None and g.moving_wire == power and g.check_paused
+        assert seated is not None and g.moving_wire == power and g.check_paused and not g.c.keyboard_contact
         self.window_click(PRIMARY.center, 1.8)
         assert g.mode == "play" and (g.start, g.moving_wire) == (seated, power)
         assert "Finish moving the wire" in g.input_message
