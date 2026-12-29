@@ -10,7 +10,7 @@ from battery_quest.island import packing_counter, replay_controls, replay_gates,
 from battery_quest.island.aurora_levels import PAIR_GOALS, SINGLE_LABELS, starting_bit
 from battery_quest.island.fixture_names import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center, stars, wrap
-from battery_quest.island.island_board import draw_board
+from battery_quest.island.island_board import draw_board, point
 from battery_quest.island.island_gauges import instrument, measurement
 from battery_quest.island.island_parts import draw_live_part, icon_state, mounted_fixture, ordered_lamps
 from battery_quest.island.island_pulse import CYAN, YELLOW
@@ -379,9 +379,8 @@ def draw_saved_bits(g, note=None):
     board_text.show(c, (958, 302, 286, 80), note, WHITE, 26, rows=2, centered=True)
 
 
-def draw_lamp_tip(g, lamps):
+def draw_lamp_tip(g, lamps, warning):
     c = g.c
-    warning = trace_key.replay_warning(g)
     if warning is trace_key.UNSAFE:
         tip = "Can current reach a light without a resistor?"
     elif warning is trace_key.GATE_OFF:
@@ -392,6 +391,8 @@ def draw_lamp_tip(g, lamps):
         tip = f"Look for {name} in Parts." if len(missing) == 1 else "Look in Parts for both lights."
     elif warning is trace_key.UNKNOWN:
         tip = "A signal is missing. Can you trace it back one step?"
+    elif warning and warning.pin:
+        tip = "Which part could send a signal here?"
     elif warning:
         draw_saved_bits(g, "Tick waits until each D input has a signal.")
         return
@@ -405,6 +406,15 @@ def draw_lamp_tip(g, lamps):
     else:
         tip = "A light needs a complete path through a resistor."
     board_text.show(c, (960, 264, 282, 122), tip, WHITE, 26, rows=3, centered=True)
+
+
+def mark_open_input(g, warning):
+    """Keep the first named input visible without painting over its pin label."""
+    h = g.pins.get(warning.pin) if warning and warning.pin else None
+    if h is not None and h[1] == g.page:
+        pos = point(h)
+        pg.draw.circle(g.c.screen, DEEP, pos, 18, 4)
+        pg.draw.circle(g.c.screen, SUN, pos, 17, 2)
 
 
 def draw_flow(g):
@@ -435,6 +445,8 @@ def draw_flow(g):
     c.box((760, 88, 147, 5), DEEP)
     c.box((760, 88, int(147 * progress), 5), SUN if g.flow_paused else MINT)
     draw_board(g, ())
+    warning = trace_key.replay_warning(g)
+    mark_open_input(g, warning)
 
     c.box((18, 624, 905, 139), SEA, EDGE)
     trace_key.draw_legend(g, 639)
@@ -459,7 +471,7 @@ def draw_flow(g):
             g.portrait(1101, 195)
             center(c, g.guide, (1101, 232), 15, SUN, True)
             if lamps:
-                draw_lamp_tip(g, lamps)
+                draw_lamp_tip(g, lamps, warning)
             else:
                 wrap(c, tip, (963, 273, 276, 118), 17)
     c.button((940, 649, 322, 48), flow_action(c), g.resolve_check, MINT, INK)

@@ -19,6 +19,7 @@ class Key(NamedTuple):
     title: str
     message: str
     tint: str
+    pin: str | None = None
 
 
 UNSAFE = Key("!", "Unsafe", "A lamp has a path without a resistor.", "#ff9883")
@@ -57,6 +58,10 @@ def replay_warning(g):
     if row and (warning := clock_warning(g, row)):
         return warning
     if row and replay_gates.incomplete(g, row):
+        pin = g.circuit.floating_input
+        if (pin in g.circuit.pins and pin not in row.levels
+                and row.actual and all(bit in "01" for bit in row.actual)):
+            return Key("?", "Open input", f"No signal at {pin}. Check this input first.", SUN, pin)
         return UNKNOWN
 
 
