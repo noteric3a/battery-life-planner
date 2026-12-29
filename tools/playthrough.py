@@ -1881,22 +1881,8 @@ class Run:
             assert board.lamp_at(g) == port
             self.frame_board(True)
         if i == 5:
-            # The spare blue rail is unpowered. Clear the red probe without taking a reading.
-            self.key(pg.K_m)
-            self.click(board.RAIL_PADS[LOWER_MINUS].center, 2.2, .6)
-            assert g.red_open and g.manual_reading is None
-            self.key(pg.K_BACKSPACE)
-            self.wait(.75)
-            assert g.tips == []
-            self.key(pg.K_m)
-            self.wait(.55)
-            # Calibrate the tide gauge at both rails before building the divider.
-            for pin, voltage in (("-", 0), ("+", 5)):
-                self.click(board.point(g.pins["M"]), .42)
-                self.click(board.point(g.pins[pin]), 1.85, .55)
-                assert g.reading[0] == voltage
-                self.click((52, 641), .6)
-                assert not g.wires and g.reading is None
+            self.repair_half_tide_lead()
+            return
         if i == 21:
             # A glowing pearl can hide the missing path. Match the drawing to the board.
             assert g.is_lit("A") and g.branch_picture[0].caption(21) == "570 Ω"
@@ -2563,6 +2549,64 @@ class Run:
         self.window_click(visit.controls[2].center, 1.3, .55)
         assert not g.hint_visit and not g.hints and g.circuit.bare_leds
         assert before == (g.snapshot(), g.wire_marker, g.past, g.drafts.path.read_bytes())
+
+    def repair_half_tide_lead(self):
+        """Show the real reference change and move the meter lead after a failed Check."""
+        g = self.g
+        meter = next(i for i, part in enumerate(g.level.modules) if part.pins == ("M",))
+        body = g.view.screen(board.body(g, meter).center)
+        saved = g.snapshot()
+        self.video.mark("Half Tide • Find the meter input and move its lead")
+        self.hover(body, 1.8)
+        self.click(body, 1, .35)
+        assert g.moving == meter and g.start is None and not g.wires
+        self.key(pg.K_ESCAPE)
+        self.wait(1)
+        assert g.moving is None and g.snapshot() == saved
+
+        self.key(pg.K_m)
+        self.wait(.65)
+        self.click(board.RAIL_PADS[LOWER_MINUS].center, 1.5, .4)
+        assert g.red_open and g.manual_reading is None
+        self.key(pg.K_BACKSPACE)
+        self.wait(.5)
+        self.click(board.RAIL_PADS[TOP_MINUS].center, .7, .5)
+        self.click(board.RAIL_PADS[TOP_PLUS].center, 1.8, .6)
+        assert g.manual_reading[0] == -5
+        self.key(pg.K_m)
+        self.wait(.55)
+        assert g.tips is None
+
+        for a, b in (("+", "R1"), ("R2", "T1"), ("T2", "-"), ("M", "+")):
+            self.click(board.point(g.pins[a]), .35)
+            self.click(board.point(g.pins[b]), .5, .43)
+        meter_pin, rail = g.pins["M"], g.pins["+"]
+        wire = normalized_wire(meter_pin, rail)
+        assert len(g.wires) == 4 and wire in g.wires and g.reading[0] == 5
+        self.check()
+        assert g.checked_tide_lead and g.mode == "play" and 5 not in g.best
+        self.wait(2)
+        before = g.snapshot(), g.message
+        rail_end = WIRE_ENDS[wire.index(rail)].center
+        self.key(pg.K_s)
+        self.wait(1.35)
+        assert g.selected == wire and g.moving_wire is None
+        self.click(rail_end, 1.35, .5)
+        assert g.moving_wire == wire and g.moving_end == rail and g.start == meter_pin
+        self.key(pg.K_ESCAPE)
+        self.wait(1.2)
+        assert (g.snapshot(), g.message) == before and g.reading[0] == 5
+        self.key(pg.K_s)
+        self.wait(.45)
+        self.click(rail_end, .55)
+        assert g.moving_wire == wire and g.moving_end == rail
+        _, page, col, row = g.pins["R2"]
+        start = row // 5 * 5
+        midpoint = next(hole(page, col, r) for r in range(start, start + 5)
+                        if hole(page, col, r) not in g.pins.values())
+        self.click(g.view.screen(board.point(midpoint)), 2.35, .9)
+        assert (g.ready and g.reading[0] == 2.5 and len(g.wires) == 4
+                and wire not in g.wires and normalized_wire(meter_pin, midpoint) in g.wires)
 
     def inspect_bridge(self):
         """Trace a single jumper across the power rows, then relight the pier."""
