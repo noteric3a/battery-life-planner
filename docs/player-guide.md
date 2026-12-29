@@ -565,6 +565,8 @@ Try **Inspection belt** from `00` with A on and B off. The first Tick saves `01`
 
 **Find a memory pin.** From **Freeze frame** through **Radio scanner**, click **D0** or **Q0** on the flip-flop card to zoom to that pin. A question mark at D0 means there’s no bit to save yet. Start a wire at the source, click D0 on the card and finish the wire on the board. When the circuit works, compare **Now** and **After Tick** before pressing **T**. In **Blink buoy**, leave A on and watch the pictures swap on each tick.
 
+**Sample a rescue signal in Level 32.** Finish the board checks in **Freeze frame** and choose **Test rescue signal**. Use one Tick slot for both radio runs. After **Test timing**, compare what the two boards saved once their inputs fell back to zero. Click a numbered slot or use **1–6** to try a different edge. Use **Back to board** to see your original wiring. **Map** can pause the timing test, and **Finish level** records a successful run.
+
 **Tune the radio.** In **Radio scanner** at level 36, turn on Scan A and press **T** to change channel. Compare **Now** and **After Tick**, then turn on Listen B and try another Tick. Try listening first on West and then on East. The tuner LED sends a channel choice to a separate radio model. A connected low selects West, a high selects East, and a missing connection leaves the channel unknown.
 
 **Read two bits.** In **Duet**, read the lights from L1 to L0. With A alone you get `01`. B alone gives `10`. The left column of the DFF card shows D1 above Q1 and the right shows D0 above Q0. Click either column to place that chip or find its contacts. With a wire in hand, a close-up of a part on one side of the center gap includes the far end of its five-hole strips.

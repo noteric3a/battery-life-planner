@@ -16,7 +16,7 @@ from battery_quest.common.console import GOLD, SIZE, font
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import Wiring, hole, normalized_wire, strip, valid_hole
 from battery_quest.island import (
-    button_sheet, campaign, dock_transfer, island_board, island_polarity, pier_practice, route_guide,
+    button_sheet, campaign, dock_transfer, island_board, island_polarity, pier_practice, rescue_clock, route_guide,
     selector_diagnosis, selector_round,
 )
 from battery_quest.island.gate_display import TRACE
@@ -349,6 +349,17 @@ class CampaignChecks(unittest.TestCase):
                         self.finish_spare_lantern()
                     elif i == 14:
                         self.finish_selector_diagnosis()
+                    elif i == rescue_clock.STOP:
+                        self.assertEqual(g.mode, "rescue_clock")
+                        self.assertNotIn(i, g.best)
+                        timing = g.rescue_clock
+                        slots = [slot for slot, bits in enumerate(zip(*timing.signals, strict=True)) if bits == (1, 0)]
+                        self.click(rescue_clock.SLOTS[slots[int(alternate)]].center)
+                        self.click(rescue_clock.ACTION.center)
+                        self.assertTrue(timing.passed)
+                        self.assertNotIn(i, g.best)
+                        self.app.advance(.35)
+                        self.click(rescue_clock.ACTION.center)
                     self.assertEqual(g.mode, "win", g.message)
                     self.assertEqual(g.rating, 3 if i else 0)
                     self.click((751, 619))

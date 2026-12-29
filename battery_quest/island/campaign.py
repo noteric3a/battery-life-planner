@@ -19,7 +19,7 @@ from battery_quest.island.route_reference import Reference as SelectorReference
 from battery_quest.island.selector_diagnosis import SelectorDiagnosis
 from battery_quest.island.selector_round import SELECTOR_BUTTON, SelectorRound
 from battery_quest.island import button_sheet, drawing_motion, nano_sheet, packing_counter, part_picker, radio_scanner, six_seven
-from battery_quest.island import message_receiver, sensor_sampler, switch_control, tag_reader
+from battery_quest.island import message_receiver, rescue_clock, sensor_sampler, switch_control, tag_reader
 from battery_quest.island import island_dancer as dancer
 from battery_quest.island import island_elephant as elephant
 from battery_quest.island import island_scenery as scenery
@@ -146,7 +146,7 @@ from battery_quest.island.island_travel import HOSTS, Voyage, read_arrivals
 from battery_quest.island.island_trim import shorter_route
 from battery_quest.island.island_trials import (
     TRIALS, changed_combination, current_trial, dock_reading, experiment_key, observation, record_trial,
-    open_memory_pin, tick_error, tick_trace_label, trial_matches, undriven_clock_inputs,
+    open_memory_pin, sample_memory, tick_error, tick_trace_label, trial_matches, undriven_clock_inputs,
 )
 from battery_quest.island.island_tutorial import DockGuide, draw_coach, draw_library_info, draw_objective
 from battery_quest.island.island_results import VictoryMenu, choices
@@ -551,18 +551,23 @@ class Campaign(BoardEditor):
         if not restart and i == self.number:
             if self.won:
                 self.won = self.first_win = False
+                self.rescue_clock = None
             elif self.mode == "map":
                 self.drafts.restore_probes(self)
                 self.drafts.restore_test(self)
             self.mode = "play"
-            if i == 14 and self.selector:
+            if i == rescue_clock.STOP:
+                self.resume_rescue_clock()
+            elif i == 14 and self.selector:
                 self.open_selector()
             return
         self.begin(i)
         if restart:
             self.drafts.save(self)
         elif self.drafts.restore(self):
-            if i == 14 and (self.drafts.boards.get(i) or self.drafts.completed[i]).get("selector") is True:
+            if i == rescue_clock.STOP:
+                self.resume_rescue_clock()
+            elif i == 14 and (self.drafts.boards.get(i) or self.drafts.completed[i]).get("selector") is True:
                 self.open_selector()
             return
         if i == 0:
@@ -602,6 +607,18 @@ class Campaign(BoardEditor):
         else:
             self.selector = None
 
+    def resume_rescue_clock(self):
+        """Rebuild a saved timing test from the previously checked physical circuit."""
+        record = self.drafts.boards.get(self.number, {}).get("rescue_clock")
+        if not self.ready:
+            return
+        attempt = rescue_clock.RescueClock.restore(self.circuit, record)
+        if attempt:
+            self.rescue_clock = attempt
+            if record.get("open") is True:
+                self.mode = "rescue_clock"
+                self.drawn_mode = None
+
     def seed_mooring(self):
         """Load the partly working warning circuit with a single missing control lead."""
         self.slots = list(MOORING_REPAIR.slots)
@@ -628,6 +645,7 @@ class Campaign(BoardEditor):
         self.selector = None
         self.selector_diagnosis = None
         self.dock_transfer = None
+        self.rescue_clock = None
         self.extra_gates = ()
         self.inventory_page = 0
         self.program = "Copy"
@@ -1007,7 +1025,11 @@ class Campaign(BoardEditor):
         if self.can_record:
             return "Check task"
         if self.ready and (self.trials or self.number in PROBES):
-            return "Inspect relay" if self.needs_selector_diagnosis else "Finish level"
+            if self.needs_selector_diagnosis:
+                return "Inspect relay"
+            if self.needs_rescue_clock:
+                return "Test rescue signal"
+            return "Finish level"
         return "Check circuit"
 
     @property
@@ -1020,6 +1042,12 @@ class Campaign(BoardEditor):
     def needs_dock_transfer(self):
         return (self.number == 0 and self.ready and not self.best
                 and (self.dock_transfer is None or not self.dock_transfer.confirmed))
+
+    @property
+    def needs_rescue_clock(self):
+        return self.number == rescue_clock.STOP and (
+            self.rescue_clock is None or not self.rescue_clock.confirmed
+        )
 
     @property
     def drawbridge_checked(self):
@@ -1975,12 +2003,7 @@ class Campaign(BoardEditor):
     @property
     def next_memory(self):
         """Sample every D pin from the same live row, even when the wiring is wrong."""
-        row = self.live
-        if row is None:
-            return None
-        bits = {p: row.levels.get("D" + p[1:]) for p in self.bits if p.startswith("Q")}
-        if bits and None not in bits.values():
-            return bits
+        return sample_memory(self.live, self.bits)
 
     @property
     def editing_clock_board(self):
@@ -2438,6 +2461,16 @@ class Campaign(BoardEditor):
             self.mode = "selector_diagnosis"
             self.c.targets.clear()
             return
+        if self.needs_rescue_clock:
+            if not self.ready:
+                return
+            if self.rescue_clock is None or not self.rescue_clock.same_board(self.circuit):
+                self.rescue_clock = rescue_clock.RescueClock(self.circuit)
+            self.rescue_clock.painted = None
+            self.mode = "rescue_clock"
+            self.drafts.save(self)
+            self.c.targets.clear()
+            return
         self.reset_tools()
         self.won = True
         self.mode = "win"
@@ -2468,6 +2501,9 @@ class Campaign(BoardEditor):
             self.inspection = None
         elif self.mode == "dock_transfer":
             self.return_to_board()
+        elif self.mode == "rescue_clock":
+            self.return_to_board()
+            self.drafts.save(self)
         elif self.mode == "selector_diagnosis":
             self.mode = "play"
             if self.selector:
@@ -2522,7 +2558,7 @@ class Campaign(BoardEditor):
             return  # The completed story still occupies the displayed frame.
         if (self.mode != self.drawn_mode
                 and {"fpga", "selector", "selector_diagnosis", "tick_replay", "memory_rows", "gate_lab",
-                     "part_picker", "dock_inspection", "dock_transfer", "parcel_sorter"}.intersection(
+                     "part_picker", "dock_inspection", "dock_transfer", "parcel_sorter", "rescue_clock"}.intersection(
                     (self.mode, self.drawn_mode))
                 and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEWHEEL)):
             return  # The controls that own this frame are still being replaced.
@@ -2566,6 +2602,11 @@ class Campaign(BoardEditor):
             return
         if self.mode == "selector_diagnosis":
             self.selector_diagnosis.event(self, event)
+            return
+        if self.mode == "rescue_clock":
+            self.rescue_clock.event(self, event)
+            if self.mode == "rescue_clock" and event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
+                self.drafts.save(self)
             return
         if self.mode == "parcel_sorter":
             self.parcel_sorter.event(event)
@@ -2924,6 +2965,8 @@ class Campaign(BoardEditor):
             self.inspection.draw(self)
         elif self.mode == "dock_transfer":
             self.dock_transfer.draw(self)
+        elif self.mode == "rescue_clock":
+            self.rescue_clock.draw(self)
         elif self.mode == "parcel_sorter":
             self.parcel_sorter.draw()
         elif self.mode == "flow":

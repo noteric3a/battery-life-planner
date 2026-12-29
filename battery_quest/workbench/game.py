@@ -1262,7 +1262,7 @@ class Workbench:
                 # Meter Bay can start a visit while drawing the new reading.
                 self.drawn_hint = self.campaign.hint_visit
             field_test = self.campaign.mode == "bay" and self.campaign.bay.screen == "sensor_check"
-            if (self.campaign.mode == "map" or field_test) and not (
+            if (self.campaign.mode in ("map", "rescue_clock") or field_test) and not (
                 self.campaign.entry or self.campaign.travel or self.campaign.star_book
             ):
                 preferences.draw(self, preferences.MAP_GEAR)
@@ -1468,6 +1468,8 @@ class Workbench:
             return "dock transfer", game.dock_transfer.lit
         if game.mode == "selector_diagnosis":
             return "selector diagnosis", game.selector_diagnosis.phase
+        if game.mode == "rescue_clock":
+            return "rescue clock", game.rescue_clock.phase
         if game.mode == "ferry_goal":
             return "ferry goal"
         if game.mode == "parcel_sorter":
@@ -1598,7 +1600,7 @@ class Workbench:
         game = self.campaign
         if self.view == "island" and (game.mode in (
                 "fpga", "selector", "selector_diagnosis", "part_picker", "dock_inspection", "dock_transfer",
-                "parcel_sorter") or (game.mode == "bay" and game.bay.screen == "sensor_check")):
+                "parcel_sorter", "rescue_clock") or (game.mode == "bay" and game.bay.screen == "sensor_check")):
             # Wait for the visible trainer before accepting its keys or clicks.
             return event.type in (pg.KEYDOWN, pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION)
         if event.type == pg.MOUSEBUTTONDOWN:

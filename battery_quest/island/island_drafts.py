@@ -393,6 +393,9 @@ def capture(g):
             "measured": g.measured,
             "probe_index": g.probe_index,
         }
+    timing = getattr(g, "rescue_clock", None)
+    if timing and not g.won and g.ready and timing.same_board(g.circuit):
+        data["rescue_clock"] = timing.capture(g.mode == "rescue_clock")
     return data
 
 

@@ -412,6 +412,12 @@ class LevelEntry:
                 self.held = f"Stored Q0={record['bits']['Q0']}"
                 if best := game.best.get(number):
                     self.held += f"    •    Best {best:g} / 3 stars"
+            timing = record.get("rescue_clock") if number == 40 else None
+            if isinstance(timing, dict) and timing.get("open") is True:
+                self.held = "Rescue signal test saved"
+                goal = "Pick up the timing test with your original board intact."
+                if best := game.best.get(number):
+                    self.held += f"    •    Best {best:g} / 3 stars"
         if number and verb in ("Replay", "Resume") and not self.held:
             best = (game.bay.best if world == 3 else game.best).get(number)
             if best:

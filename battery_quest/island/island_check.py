@@ -206,7 +206,8 @@ def draw_checklist(g, *, status=None):
                 status = "Click the gold arrow for the next step"
         elif len(labels) > 1:
             handoff = packing_counter.seal_handoff(g)
-            status = "All checked · Choose Finish level" if handoff is None else handoff
+            action = g.check_caption if g.needs_rescue_clock else "Finish level"
+            status = f"All checked · Choose {action}" if handoff is None else handoff
         else:
             status = "Goal met · Choose Check circuit"
     if status:
@@ -545,4 +546,6 @@ def draw_confirmation(g):
     finish = "Inspect relay" if g.needs_selector_diagnosis else "Finish level" if g.number else "Finish tutorial"
     if g.needs_dock_transfer:
         finish = "Spare lantern"
+    elif g.needs_rescue_clock:
+        finish = g.check_caption
     c.button((670, 478, 260, 50), finish, g.complete, MINT, INK)
