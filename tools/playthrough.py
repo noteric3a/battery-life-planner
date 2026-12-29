@@ -4487,14 +4487,26 @@ class Run:
         assert ferry.route == FERRY and not any(ferry.plan)
         for shore, time in ((WEST, 1), (EAST, 2), (EAST, 4), (WEST, 6)):
             self.window_click(watch.switch(FERRY, shore, time).center, 1.4, .45)
-        draft = ferry.plan
+        draft = ferry.plan, ferry.beats, ferry.history[:], ferry.focus
+        watch_save = self.app.output_dir / WATCH_PLANS
+        saved_plan = watch_save.read_bytes()
         self.window_click(watch.RUN.center, 3.5, .5)
         assert ferry.time == FERRY.length and ferry.current.guided == {0, 2, 3, 4, 5}
         self.point_at((801, 384), 1.2)  # The red X on West 2, clear of the symbol.
         self.window_click(watch.column(FERRY, 3).center, 3.4, .45)
+        assert "Missed West 2" in watch.feedback(ferry)[0]
+        self.key(pg.K_LEFT)
+        self.wait(1.95)
+        assert ferry.time == 2 and "Missed" not in watch.feedback(ferry)[0]
+        self.key(pg.K_RIGHT)
+        self.wait(2.25)
+        assert ferry.time == 3 and "Missed West 2" in watch.feedback(ferry)[0]
         assert ferry.current.guided == {0, 3} and ferry.current.remaining == 3
-        self.window_click(watch.PLAN.center, 1.5, .5)
-        assert ferry.time == 0 and ferry.plan == draft
+        self.key(pg.K_ESCAPE)
+        self.wait(1.45)
+        assert ferry.time == 0
+        assert (ferry.plan, ferry.beats, ferry.history, ferry.focus) == draft
+        assert watch_save.read_bytes() == saved_plan
         self.window_click(watch.switch(FERRY, WEST, 1).center, .9, .5)
         self.window_click(watch.switch(FERRY, WEST, 2).center, 1.9, .5)
         self.window_click(watch.column(FERRY, 4).center, 2.6, .4)
