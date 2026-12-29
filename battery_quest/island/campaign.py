@@ -2186,7 +2186,7 @@ class Campaign(BoardEditor):
         if self.pier_fix.split:
             advice = "Each buoy needs one resistor. Choose Move, then Find to locate the rail."
         elif self.pier_fix.insert:
-            advice = "Choose Move to lift just one end. Find shows where the new resistor connects."
+            advice = "Find shows a current wire end. Move lifts that end."
         elif self.pier_fix.recovered:
             _, readings, _ = self.experiments.get(self.pier_fix.recovered, (0, 0, 0))
             if readings:
