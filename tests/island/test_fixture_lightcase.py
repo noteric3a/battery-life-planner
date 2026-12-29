@@ -12,7 +12,10 @@ from battery_quest.island.island_parts import pixel_part
 
 class FixtureLightcase(unittest.TestCase):
     def test_reworked_cases_keep_their_original_compact_footprints(self):
-        for level, fixture, top, height in ((30, "post", 0, 36), (40, "camera", 2, 34), (44, "echo", 4, 30)):
+        for level, fixture, top, height in (
+            (30, "post", 0, 36), (40, "camera", 2, 34),
+            (44, "inspection_tag", 10, 26), (44, "recheck_gate", 4, 30),
+        ):
             with self.subTest(fixture=fixture):
                 lamp = next(m for m in ALL_LEVELS[level].modules if m.fixture == fixture)
                 bounds = pixel_part(lamp, scale=2).get_bounding_rect()
@@ -39,9 +42,10 @@ class FixtureLightcase(unittest.TestCase):
         self.assertEqual(reflection(1), [2, 3, 4, 5])
         self.assertEqual(reflection(6), [22, 23, 24, 25])
 
-    def test_echo_wave_keeps_the_lower_right_pad_area_clear(self):
-        lamp = next(m for m in ALL_LEVELS[44].modules if m.fixture == "echo")
-        for state in ((False,), (False, 0, None, True), *((True, frame) for frame in range(7))):
-            with self.subTest(state=state):
-                art = pixel_part(lamp, state).subsurface(FIXTURE_SPRITE)
-                self.assertFalse(any(art.get_at((x, y)).a for x in range(18, 27) for y in range(15, 18)))
+    def test_inspection_fixtures_keep_the_lower_right_pad_area_clear(self):
+        for lamp in (m for m in ALL_LEVELS[44].modules if m.led):
+            states = ((False,), (False, 0, 0), (False, 0, None, True), *((True, frame) for frame in range(7)))
+            for state in states:
+                with self.subTest(fixture=lamp.fixture, state=state):
+                    art = pixel_part(lamp, state).subsurface(FIXTURE_SPRITE)
+                    self.assertFalse(any(art.get_at((x, y)).a for x in range(18, 27) for y in range(15, 18)))

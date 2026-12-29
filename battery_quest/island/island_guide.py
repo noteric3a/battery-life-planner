@@ -10,7 +10,7 @@ from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
 from battery_quest.island import channel_guide, crew_vote, led_lab, memory_rows, nano_lab, route_guide, series_lesson, tick_replay
 from battery_quest.island import button_sheet, gate_lab, island_sheet, memory_sheet, nano_sheet, part_picker
-from battery_quest.island import dock_inspection, radio_scanner
+from battery_quest.island import dock_inspection, inspection_belt, radio_scanner
 from battery_quest.island.clock_art import control as clock_control
 from battery_quest.island.fixtures import capture_frame
 from battery_quest.island.guide_reaction import lesson_pose
@@ -273,9 +273,9 @@ GATE_STEPS = {
         ("01", "Release A and press Tick. I would like you to see which bit holds its pose."),
     ),
     44: (
-        ("10", "Please turn on A alone and press Tick. I shall store a 1 at Q0."),
-        ("11", "Add B and press Tick. Watch where I send the previous value of Q0."),
-        ("11", "Leave both on and press Tick again. What do I pass to Q1 on this beat?"),
+        ("10", "Turn on A alone and press Tick. The reports differ. Where does the mark go?"),
+        ("11", "Turn on B too. Press Tick and watch what happens to the queued mark."),
+        ("11", "Keep both on and press Tick. What reaches the exit this time?"),
     ),
     45: (
         ("1", "Please turn A on and press Tick. I shall begin with the ones bit."),
@@ -513,8 +513,8 @@ class Example:
             if d == q:
                 return f"D0 and Q0 both show {q}. Press Tick to see Q0 hold its value."
             return f"D0 is {d}. Q0 still holds {q}. Press Tick to store {d} in Q0."
-        if self.index == 44 and self.step == 1:
-            return "D1 takes the old Q0. Press Tick and watch the light move from L0 to L1."
+        if self.index == inspection_belt.STOP and self.step == 1:
+            return "D1 has the queued mark. Tick to send it to the exit at L1."
         pair = f'{signals["D1"]}{signals["D0"]}'
         if pair == self.stored:
             return f"D and Q both show {pair}. Press Tick to see both bits hold."
@@ -1063,6 +1063,11 @@ def guide_intro(game):
             age = (game.now - (demo.started if demo.started is not None else game.now)
                    if demo.clocked and demo.before_lamp != now and not c.reduced_motion else None)
             radio_scanner.draw_pair(c, (76, 486, 451, 90), now, demo.result["D0"], age=age)
+        elif n == inspection_belt.STOP:
+            wrap(c, words, (76, 378, 451, 93), 24, WHITE, 3, dialogue=True)
+            age = (game.now - demo.started
+                   if demo.clocked and demo.started is not None and not c.reduced_motion else None)
+            inspection_belt.draw_practice(c, (76, 474, 451, 106), demo, age)
         else:
             wrap(c, words, (76, 380, 451, 231), 26, WHITE, 3, dialogue=True)
     if demo.counting_active:

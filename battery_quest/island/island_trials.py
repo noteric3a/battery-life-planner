@@ -343,12 +343,12 @@ def current_trial(g, *, detailed=False):
             d, q = g.live.levels["D0"], g.bits["Q0"]
             return pattern, f"D0 is {d}. Q0 still holds {q}. Press Tick to store {d} and watch the camera."
     if g.number == 44:
-        # Echo step shifts the old Q0 into Q1. Both buttons high can only shift
-        # a zero in, so repeating that combination cannot restore a lost step.
+        # Both reports high can only queue a zero. A recheck must be queued
+        # again before another Tick can send it to the exit.
         if g.stage == 1 and not g.bits["Q0"]:
-            return "10--", "L0 is dark. Turn on A alone and press Tick to restore the step before its echo."
+            return "10--", "Queue a recheck first. Turn on A alone and press Tick to restore L0."
         if g.stage == 2 and g.bits["Q0"]:
-            return pattern, "Turn both buttons off. Tick twice to move the 1 through L1 and clear both lights."
+            return pattern, "Turn both off. Tick twice to send the queued mark to L1, then return to Pass."
     if g.number == 45 and not g.circuit.error and not g.circuit.bare_leds:
         # A stray count can shift the sequence. Explain this edge from its real starting pair.
         if g.bits["A"] != int(pattern[0]):

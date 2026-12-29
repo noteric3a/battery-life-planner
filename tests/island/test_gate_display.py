@@ -11,8 +11,8 @@ from battery_quest.common.console import WHITE
 from battery_quest.common.logic import OPERATIONS
 from battery_quest.common.wiring import hole, normalized_wire
 from battery_quest.island import (
-    gate_display, gate_practice, island_board as board, island_elephant, island_gauges, island_guide, island_monitor,
-    nano_sheet, six_seven,
+    gate_display, gate_practice, inspection_belt, island_board as board, island_elephant, island_gauges,
+    island_guide, island_monitor, nano_sheet, six_seven,
 )
 from battery_quest.island.gate_display import (
     CHIP_TIME, HIGH, LOW, PERIOD, SWITCHES, gate_phase, gate_values, signal_inks, signal_markers,
@@ -1973,7 +1973,15 @@ class GateDisplayTests(unittest.TestCase):
                 future = [(call.args[0].pins[0], call.args[1]) for call in icons.call_args_list[2:]]
                 self.assertEqual((g.snapshot(), g.bits, g.stage, len(g.past)), before)
                 g.tick()
-                self.assertEqual(future, [(pin, (g.is_lit(pin),)) for pin in ("L1", "L0")])
+                expected = []
+                for pin in ("L1", "L0"):
+                    state = (g.is_lit(pin),)
+                    if n == inspection_belt.STOP:
+                        # A real low selects Pass or Clear, with no motion in a forecast.
+                        value = int(g.live.actual[g.level.outputs.index(pin)])
+                        state += (0, value, False)
+                    expected.append((pin, state))
+                self.assertEqual(future, expected)
             g.remove(next(w for w in g.wires if g.pins["D1"] in w))
             self.assertIsNone(g.next_memory)
             self.assertIsNone(island_monitor.pair_window(g))

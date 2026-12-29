@@ -546,7 +546,7 @@ In **Cargo count**, choose **Select L1 wire [S]** and then **Move L1** with the 
 
 **Replay a Tick.** After a board Tick, choose **Replay Tick [V]** below the board or in **Mini datasheet**. Use **1**, **2** and **3** to see what Q held before, what D sent when the clock rose, and what is waiting now. **Enter** steps through the pictures. Click the speech bubble to finish the line. **Esc** returns to the same board or practice chip. Replay never sends a second clock pulse.
 
-Try **Echo step** from `00` with A on and B off. The first Tick saves `01`. Follow the loop from Q0 to D1. D1 now reads 1, but Q1 copied the earlier 0. Changing a button updates **Board now** while the first two pictures keep the original signals. The replay lasts until another Tick, a circuit rebuild or a fresh load.
+Try **Inspection belt** from `00` with A on and B off. The first Tick saves `01`. Follow the loop from Q0 to D1. D1 now reads 1, but Q1 copied the earlier 0. Changing a button updates **Board now** while the first two pictures keep the original signals. The replay lasts until another Tick, a circuit rebuild or a fresh load.
 
 **When the clock pauses.** If any D input shows a question mark, both chips keep their stored bits. When **Check circuit** shows **Tick paused**, it names the open D inputs and shows what Q still holds. Press **Space** to show the result on the board. Restore the signal, then press **T** to sample the inputs. In **Radio scanner**, if the controller needs power, choose **Start at V** and click the top red rail. The clock also pauses while you hold a wire or a part. Choose **Paused** or press **T** to see what’s holding the clock. Your wire and stored bits stay in place. Finish the edit or press **Esc** before the next Tick.
 
@@ -556,7 +556,7 @@ Try **Echo step** from `00` with A on and B off. The first Tick saves `01`. Foll
 
 **Read two bits.** In **Duet**, read the lights from L1 to L0. With A alone you get `01`. B alone gives `10`. The left column of the DFF card shows D1 above Q1 and the right shows D0 above Q0. Click either column to place that chip or find its contacts. With a wire in hand, a close-up of a part on one side of the center gap includes the far end of its five-hole strips.
 
-**Follow the echo.** In **Echo step**, press **1** and then **T** to light L0. Point at D1 to follow its wire back to Q0. Turn on B too. Both lamps now have pictures under **Now** and **After Tick**. Click either picture of L1 to find that lamp on your board. Press **T** to see the step move from L0 to L1. If the echo comes early, follow **Restore L0** to try that beat again.
+**Route a parcel.** In **Inspection belt** at level 38, turn on A alone and press **T** to queue a recheck. Turn B on too. Under **Now**, L0 still shows the mark and the exit is still set to **Pass**. Compare **After Tick**, then press **T** to see L1 select **Recheck** while L0 clears. Click either picture of L1 to find its driver on the board. If you sent the mark early, follow **Restore L0** to queue it again.
 
 **Count with a carry.** In **Packing counter**, turn A on and press **T** to count a carton. Open **Guide** to see the two LEDs and click the **Carry** reading to find the AND gate. When Q0 is already 1, the next count flips both bits. Turn A off and try a Tick to hold the current count. With A on, the fourth carton seals the batch and returns both bits to `00`.
 
