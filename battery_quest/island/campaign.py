@@ -3600,8 +3600,8 @@ class Campaign(BoardEditor):
                     marked = self.marked_hole if self.alert and self.indication else None
                     if marked and self.indication[0] == board.point(marked):
                         pins = next((p for p, h in self.pins.items() if h == marked), pins)
-                    device = "receiver" if self.number == 10 else "lamp"
-                    text = f"Check the {device} path at {pins}."
+                    path = {10: "receiver path", 30: "recorder drive"}.get(self.number, "lamp path")
+                    text = f"Check the {path} at {pins}."
             elif self.circuit.error and all(r.passed for r in self.circuit.rows):
                 text, color = self.circuit.error.split(".")[0] + ". Check wiring.", GOLD
             elif not row.passed:

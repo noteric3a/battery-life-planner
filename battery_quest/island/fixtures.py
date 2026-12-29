@@ -18,7 +18,7 @@ HOUSINGS = {
     11: "fog", 12: "storm", 13: "crate stack", 14: "signpost", 15: "beacon",
     16: "pump_driver", 17: "antenna", 18: "heart", 19: "buoy", 20: "west east",
     21: "reef", 26: "berry", 27: "bell", 28: "ticket", 29: "mooring dock",
-    30: "post", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
+    30: "hydrophone", 31: "boat repeater", 32: "berth", 33: "lock", 34: "flags",
     35: "red_tower green_tower", 36: "downlink uplink", 37: "vote",
     38: "sign", 39: "curtain", 40: "camera", 41: "drum", 42: "tuner",
     43: "quaver pair", 44: "inspection_tag recheck_gate", 45: "pack_one pack_two",
@@ -45,7 +45,7 @@ CLOCK_ART = {
 }
 PIER_ART = {"lantern", "pier", "sail", "bridge", "port", "starboard", "reef", "coral"}
 FLASH_ART = {
-    "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post",
+    "berry", "moon", "padlock", "bell", "ticket", "mooring", "dock", "post", "hydrophone",
     "comet", "sunrise", "boat", "repeater", "lifeboat", "message_receiver", "fog", "berth", "lock", "flags", "storm",
     "red_tower", "green_tower", "crate", "stack", "uplink", "downlink", "vote", "signpost",
     "beacon", "sign", "pump_driver", "extractor_driver", "curtain", "antenna",
@@ -163,6 +163,14 @@ def watch_icon(n, pin, bit):
         pg.draw.circle(s, NAVY, (8, 7), 3)
         pg.draw.circle(s, WHITE, (8, 7), 2)
         return pg.transform.scale_by(s, 2), "Run" if bit else "Still"
+    if n == 30 and pin == "C":
+        s = pg.Surface((17, 15), pg.SRCALPHA)
+        pg.draw.circle(s, GREY, (8, 7), 7)
+        pg.draw.circle(s, NAVY, (8, 7), 6)
+        pg.draw.circle(s, PINK if bit else GREY, (8, 7), 4)
+        if bit:
+            s.fill(WHITE, (7, 5, 2, 2))
+        return pg.transform.scale_by(s, 2), "Record" if bit else "Off"
     if n in (27, 28) and pin == "C":
         s = pg.Surface((17, 15), pg.SRCALPHA)
         s.fill(GOLD if bit else GREY, (1, 1, 15, 13))
@@ -438,6 +446,20 @@ def draw_fixture(surface, name, lit, green, frame=0, route=None, *, mounted=True
                 if frame:
                     for sign in (-1, 1):
                         r(12 + sign * (5 + frame), 15 + (frame % 2), 3, 1, ICE)
+    elif name == "hydrophone":
+        # A cabled underwater microphone and a recorder screen share one housing.
+        water()
+        panel(1, 1, 20, 13, "#4d6985")
+        panel(3, 3, 16, 8, ICE if lit else NAVY)
+        if lit:
+            line(NAVY, (5, 7), (8, 7), (10, 5), (12, 8), (14, 6), (16, 7))
+            r(5 + 2 * frame, 4, 2, 1, light)
+        else:
+            r(8, 6, 6, 1, GREY)
+        r(5, 11, 4, 1, GOLD if lit else GREY)
+        line(INK, (20, 6), (24, 6), (24, 12), (22, 13), width=2)
+        poly(INK, (19, 13), (24, 12), (26, 14), (24, 17), (19, 17))
+        r(20, 14, 4, 2, CYAN if lit else GREY)
     elif name == "post":
         # A broad lantern head and tall cast post still read at the compact size.
         if lit:

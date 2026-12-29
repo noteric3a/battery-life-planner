@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
-from battery_quest.island import inspection_belt, island_scenery as scenery, packing_counter
+from battery_quest.island import hydrophone_station, inspection_belt, island_scenery as scenery, packing_counter
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
@@ -200,6 +200,13 @@ def pump_resume(record):
     return {"L"} if command == "1" else set(), f"Tank {tank} · {pump_status(command, dry)}"
 
 
+def hydrophone_resume(record):
+    circuit, bits = saved_circuit(30, record), record["bits"]
+    drive = hydrophone_station.drive(circuit, saved_row(circuit, bits))
+    label = hydrophone_station.LABELS[hydrophone_station.state(bits, drive)]
+    return {"L"} if drive == "1" else set(), f"Recorder · {label}"
+
+
 def clock_readings(number, record, *, circuit=None):
     """Show the saved lights, even before the first task or just after a bad clock edge."""
     if "Q0" not in record["bits"] or not record["wires"]:
@@ -335,6 +342,8 @@ class LevelEntry:
                 goal = issue
         elif world != 3 and number == 16 and verb == "Resume" and record:
             lights_on, self.held = pump_resume(record)
+        elif world != 3 and number == 30 and verb == "Resume" and record:
+            lights_on, self.held = hydrophone_resume(record)
         elif world != 3 and verb == "Resume" and record:
             belt = saved_circuit(number, record) if number == inspection_belt.STOP else None
             if clock := clock_readings(number, record, circuit=belt):

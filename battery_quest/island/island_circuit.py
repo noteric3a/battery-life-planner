@@ -1150,7 +1150,7 @@ class Circuit:
         lamp = next((part for part in self.parts if part.led and part.pins[0] == pin), None)
         subject = pin
         if lamp:
-            label = fixture_name(lamp) if lamp.fixture in ("dock", "message_receiver") else "Lamp"
+            label = fixture_name(lamp) if lamp.fixture in ("dock", "hydrophone", "message_receiver") else "Lamp"
             subject = f"{label} {pin}"
         states = {"0": "off (0)", "1": "on (1)"} if lamp else {"0": "low (0)", "1": "high (1)"}
         observed = states.get(actual, "unsafe" if actual == "!" else "undefined")

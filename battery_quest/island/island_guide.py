@@ -213,9 +213,9 @@ GATE_STEPS = {
         ("01", "Untie A. Does the ramp rise and the warning return?"),
     ),
     30: (
-        ("001", "C on. Motors off. Do I get the lookout’s light?"),
-        ("101", "Start A. One motor. I’ll check NOR first, then the lamp."),
-        ("000", "Stop the motors and turn C off. I’ve got quiet water. Why is the lamp dark?"),
+        ("001", "Request a recording with C. Both motors are off."),
+        ("101", "Start motor A. Does the recorder stop with C still on?"),
+        ("000", "Stop the motors and turn C off. Why does the recorder wait?"),
     ),
     31: (
         ("1", "Press 1 or click A. Follow the signal through the first NOT to the boat."),
@@ -618,10 +618,10 @@ class Example:
                 return "NOT flips 0 to 1 and the ramp lowers. Lift the wire with J to compare."
         if self.index == 30 and self.next_input is None:
             if self.bits["A"] or self.bits["B"]:
-                return "A single running motor makes NOR send 0. Even with C on, AND can’t light the post."
+                return "One running motor is enough. NOR sends 0 and the recorder stops."
             if self.bits["C"]:
-                return "Both motors are off, so NOR sends 1. The lookout confirms with C. AND now has two ones."
-            return "NOR sends 1 for quiet water. AND still needs the lookout. Press 3 for C."
+                return "NOR sees two stopped motors. With C on, AND starts the recorder."
+            return "NOR sends 1 for quiet water. The recorder still needs a request from C."
         if self.index == 31:
             if not self.powered:
                 return "The first gate still drives the boat. Press E to reconnect the second gate’s EN to blue −."

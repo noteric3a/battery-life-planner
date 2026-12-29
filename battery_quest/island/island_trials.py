@@ -1,5 +1,6 @@
 """Small hands-on demonstrations after the circuit passes the full truth table."""
 
+from battery_quest.island import hydrophone_station
 from battery_quest.island.aurora_levels import TRIALS as AURORA_TRIALS, guide_trial, starting_bit
 from battery_quest.island.cove_levels import TRIALS as COVE_TRIALS
 from battery_quest.island.extractor_station import STATES as FAN_STATES, command as fan_command
@@ -183,7 +184,7 @@ def dock_reading(n, bits):
         control = "Override" if bits["C"] else "Crew off"
     else:
         requests = ("Quiet", "One motor", "Two motors")[count]
-        control = "Watch" if bits["C"] else "Away"
+        control = "Record request" if bits["C"] else "No request"
     return f"{requests}   ·   {control}"
 
 
@@ -203,9 +204,7 @@ def dock_result(n, bits):
     if n == 29:
         return ("Both ropes loose. Ramp up and warning on.", "One rope loose. Ramp up and warning on.",
                 "Both tied. Ramp down and warning off.")[count]
-    if count:
-        return "A running motor blocks the light." if count == 1 else "Both motors are running. Light off."
-    return "Quiet water confirmed. Light on." if bits["C"] else "All quiet. Waiting for the lookout."
+    return hydrophone_station.observation(bits, "1" if not count and bits["C"] else "0")
 
 
 def observation(g):
@@ -230,7 +229,9 @@ def observation(g):
         count = sum(g.bits.values())
         state = "Accept" if g.live.actual == "1" else "Resend"
         return f"{count} ones. Receiver says {state}."
-    if g.number in (27, 28, 29, 30):
+    if g.number == 30:
+        return hydrophone_station.observation(g.bits, hydrophone_station.command(g))
+    if g.number in (27, 28, 29):
         return dock_result(g.number, g.bits)
     if g.number in INVERTER_PAIRS:
         return harbor_conditions(g.number, g.bits)
