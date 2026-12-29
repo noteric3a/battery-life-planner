@@ -362,11 +362,11 @@ LESSONS = (
         "0 1 1 1 1 1 1 1",
     ),
     digital(
-        "Odd one out",
-        "Light L when an odd number of the three flags is raised.",
-        "Different? XOR gives me 1. Same? I get 0. Two of those checks in a row tell me whether one flag or "
-        "three are up.",
-        "I compare A with B. Then I compare that answer with C. Think what one more raised flag does to the result.",
+        "Radio check",
+        "Accept a message only when exactly one or three of A, B and C are 1. Send 1 to L to accept it.",
+        "A and B carry the message. C is an extra check bit that makes the number of 1s odd. If one bit flips on "
+        "the way, the total becomes even and the receiver asks for a resend.",
+        "Try a message with just one 1. Flip one bit. Can your receiver spot the change?",
         "Wire A to X1 and B to X2. Wire X to Y1 and C to Y2. Connect Y to L, K to R1 and R2 to top −.",
         (three, xor, part("XOR", "Y1 Y2 Y", "XOR"), *light),
         "A B C",

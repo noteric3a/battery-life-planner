@@ -9,7 +9,7 @@ NAMES = {
     "fog": "Fog light", "lock": "Tide lock",
     "sign": "Exit sign", "quaver": "One note", "pair": "Two notes",
     "sos": "SOS", "storm": "Launch", "pump_driver": "Driver LED",
-    "tuner": "Tuner LED", "extractor_driver": "Fan driver",
+    "tuner": "Tuner LED", "extractor_driver": "Fan driver", "message_receiver": "Receiver",
     "pack_one": "One carton", "pack_two": "Two cartons",
     "inspection_tag": "Queue tag", "recheck_gate": "Diverter",
 }

@@ -3177,6 +3177,11 @@ class Run:
             # Open the live instrument for the upcoming comparison.
             self.point_at((410, 34), .12)
             self.frame_board(False)
+        if i == 10:
+            # Start with one accepted message before the existing two checks.
+            self.key(pg.K_1)
+            self.wait(2.4)
+            assert g.live.inputs == "100" and g.live.actual == "1"
         if i == 46:
             # Tick before touching A. Nothing changed, so the first check should still be open.
             self.hover((1141, 532), .65)

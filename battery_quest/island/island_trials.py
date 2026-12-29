@@ -18,7 +18,8 @@ TRIALS = {
         ("10", "Leave A on. Press 2 or Shift-click B to release it. The lock closes."),
     ),
     9: (("001", "Ask for air from bench C alone."), ("101", "Keep C on and add bench A. See whether the fan keeps running.")),
-    10: (("110", "Raise A and B only. Is L off?"), ("111", "Turn all three on. Look for an odd count.")),
+    10: (("110", "Set A and B to 1, with C at 0. Does the receiver ask for a resend?"),
+         ("111", "Flip only C. Does the check pass now?")),
     11: (("11", "Clear both shores. Does the warning go dark?"), ("01", "Leave only B clear. Check the fog light.")),
     12: (
         ("100", "Request a launch with A alone."),
@@ -226,8 +227,9 @@ def observation(g):
             return "All three benches keep the fan running."
         return f"{' and '.join(benches)} {'keeps' if len(benches) == 1 else 'keep'} the fan running."
     if g.number == 10:
-        return ("No flags. Zero is even, so L is off.", "One flag up. Odd count, so L is on.",
-                "Two flags up. Even count, so L is off.", "Three flags up. Odd count, so L is on.")[sum(g.bits.values())]
+        count = sum(g.bits.values())
+        state = "Accept" if g.live.actual == "1" else "Resend"
+        return f"{count} ones. Receiver says {state}."
     if g.number in (27, 28, 29, 30):
         return dock_result(g.number, g.bits)
     if g.number in INVERTER_PAIRS:

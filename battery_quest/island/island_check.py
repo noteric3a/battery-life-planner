@@ -53,6 +53,8 @@ def trial_label(g, pattern):
         return "A only · Open" if pattern == "10" else "Both on · Shut"
     if g.number == 12:
         return "A only · Launch" if pattern == "100" else "A + C · Storm"
+    if g.number == 10:
+        return "Even · Resend" if pattern == "110" else "Odd · Accept"
     if g.number == 35:
         return "A on · Green L1" if pattern == "1" else "A off · Red L0"
     if g.number == 13:
