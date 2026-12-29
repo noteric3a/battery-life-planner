@@ -28,7 +28,7 @@ from battery_quest.common.console import SIZE
 from battery_quest.common.wiring import LOWER_MINUS, TOP_MINUS, TOP_PLUS, hole, normalized_wire, pin_end, strip
 from battery_quest.island import island_board as board
 from battery_quest.island import (
-    capture_display, capture_hint, capture_pair, dock_inspection, lamp_hint, lesson_zoom, nano_hint, nano_lab,
+    bridge_hint, capture_display, capture_hint, capture_pair, dock_inspection, lamp_hint, lesson_zoom, nano_hint, nano_lab,
     nano_sheet, open_hint,
     probe_hint, probe_practice, short_hint, wire_practice,
 )
@@ -2645,6 +2645,36 @@ class Run:
         self.click((820, 694), 2.1, .85)
         assert g.snapshot() == original and g.is_lit("A")
 
+    def try_drawbridge_copy(self):
+        """Test the checked bypass, then repair the original without carrying over the copy."""
+        g = self.g
+        original = g.snapshot()
+        ends = g.pins["+"], g.pins["S2"]
+        bypass = normalized_wire(*ends)
+        self.video.mark("Drawbridge • Test why the lamp stays on")
+        for end in ends:
+            self.click(g.view.screen(board.point(end)), .75, .6)
+        assert not g.switch_open and g.is_lit("A") and bypass in g.wires
+        self.check()
+        self.wait(2.2)
+        assert g.marked_wire == bypass and g.switch_pause and not g.stage and 3 not in g.best
+        checked = g.snapshot(), g.switch_open, g.stage, g.hints, g.marked_wire, g.drafts.path.read_bytes()
+
+        self.click(EXPLAIN.center, 2.65, .55)
+        visit = g.hint_visit
+        assert visit and not visit.paid and visit.illustration.copies
+        copy = visit.illustration
+        assert not copy.shown_open and "A" in copy.copies[False].lit
+        self.window_click(bridge_hint.PRACTICE_SWITCH.center, 3.25, .6)
+        assert copy.shown_open and "A" in copy.copies[True].lit and not g.switch_open
+        self.key(pg.K_ESCAPE)
+        self.wait(1.35)
+        assert g.hint_visit is None and g.switch_pause
+        assert checked == (g.snapshot(), g.switch_open, g.stage, g.hints, g.marked_wire, g.drafts.path.read_bytes())
+
+        self.click(REMOVE_MARKED.center, 1.6, .65)
+        assert g.snapshot() == original and g.is_lit("A") and not g.circuit.error
+
     def inspect_shared_row(self):
         """Two wires can meet through a column even though their plugs are apart."""
         g = self.g
@@ -3545,6 +3575,8 @@ class Run:
             return
         self.brief(i)
         self.wire(i)
+        if i == 3:
+            self.try_drawbridge_copy()
         if i == 7:
             self.video.mark("Night watch • Compare the enabled gate at both inputs")
             self.show_signal_guide("Watch signals", sample_lamps=(True, False))
