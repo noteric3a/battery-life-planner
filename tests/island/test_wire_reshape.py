@@ -79,6 +79,77 @@ class WireReshapeTests(BoardWindowFixture):
         self.assertEqual(g.wire_shapes, {})
         self.assertEqual(board.paths(g)[wire], original)
 
+    def test_rejected_bend_cue_yields_to_a_legal_preview_before_apply(self):
+        self.begin(1, wired=True)
+        g = self.g
+        wire = next(iter(g.wires))
+        g.selected = wire
+        circuit = g.circuit
+        resistor = next(i for i, part in enumerate(g.level.modules) if part.ohms)
+        blocked = board.body(g, resistor).center
+        target = next(self.free_bends(wire))
+        original = board.paths(g)[wire]
+        before = g.snapshot(), g.past[:], g.future[:], g.drafts.path.read_bytes()
+        for still in (True, False):
+            with self.subTest(reduced_motion=still):
+                self.app.settings["reduced_motion"] = g.c.reduced_motion = still
+                self.key(pg.K_q)
+                tool = g.bend_tool
+                self.assertIsNone(tool.path([blocked]))
+                self.use(blocked)
+                self.assertIn("Choose a clear gap", tool.hint())
+                self.key(pg.K_RIGHT)
+                self.assertIsNone(tool.path([tool.cursor]))
+                self.assertIn("Choose a clear gap", tool.hint())
+                self.move(self.ui.project(target))
+                self.frame()
+                self.assertEqual(tool.hint(), "Valid gap. Click to add a bend.")
+                self.move(self.ui.project(blocked))
+                self.frame()
+                self.assertIn("Choose a clear gap", tool.hint())
+                self.move(self.ui.project(target))
+                self.frame()
+                self.assertEqual(tool.hint(), "Valid gap. Click to add a bend.")
+                self.assertEqual(tool.points, [])
+                self.assertEqual((g.snapshot(), g.past, g.future, g.drafts.path.read_bytes()), before)
+                self.key(pg.K_SPACE)
+                self.assertEqual(tool.points, [target])
+                self.assertEqual((g.snapshot(), g.past, g.future, g.drafts.path.read_bytes()), before)
+                if still:
+                    self.key(pg.K_ESCAPE)
+                    self.assertEqual((g.snapshot(), g.past, g.future, g.drafts.path.read_bytes()), before)
+                else:
+                    self.key(pg.K_RETURN)
+                    self.assertIn(target, board.paths(g)[wire])
+                    self.assertIs(g.circuit, circuit)
+                    self.key(pg.K_z, mod=pg.KMOD_CTRL)
+                self.assertEqual(board.paths(g)[wire], original)
+
+    def test_recovery_distinguishes_a_nearby_handle_from_an_addable_gap(self):
+        self.begin(1, wired=True)
+        g = self.g
+        wire = next(iter(g.wires))
+        g.selected = wire
+        self.key(pg.K_q)
+        tool = g.bend_tool
+        first = next(self.free_bends(wire))
+        nearby = (first[0] + wire_reshape.HANDLE_RADIUS, first[1])
+        blocked = next(board.body(g, i).center for i, part in enumerate(g.level.modules) if part.ohms)
+        self.assertIsNotNone(tool.path([first, nearby]))
+        self.use(first)
+        self.use(blocked)
+        self.assertIn("Choose a clear gap", tool.hint())
+        self.move(self.ui.project(nearby))
+        self.frame()
+        self.assertEqual(tool.hint(), "Drag this handle to move its bend.")
+        self.press(self.ui.project(nearby))
+        self.frame()
+        self.assertEqual(tool.hint(), "Valid gap. Release to set the bend.")
+        self.release(self.ui.project(nearby))
+        self.frame()
+        self.assertEqual(tool.points, [nearby])
+        self.assertFalse(g.wire_shapes)
+
     def test_edge_bend_uses_a_separate_lane_for_the_return(self):
         self.begin(20, wired=True)
         g = self.g
