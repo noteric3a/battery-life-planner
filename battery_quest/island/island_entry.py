@@ -6,7 +6,7 @@ import pygame as pg
 
 from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, SIZE, WHITE, font
-from battery_quest.island import island_scenery as scenery, packing_counter
+from battery_quest.island import inspection_belt, island_scenery as scenery, packing_counter
 from battery_quest.island.aurora_levels import TRIALS as ATOLL_TRIALS, guide_trial
 from battery_quest.island.fixtures import fixture_name
 from battery_quest.island.island_art import DEEP, EDGE, SEA, SUN, center, wrap
@@ -200,11 +200,11 @@ def pump_resume(record):
     return {"L"} if command == "1" else set(), f"Tank {tank} · {pump_status(command, dry)}"
 
 
-def clock_readings(number, record):
+def clock_readings(number, record, *, circuit=None):
     """Show the saved lights, even before the first task or just after a bad clock edge."""
     if "Q0" not in record["bits"] or not record["wires"]:
         return
-    circuit = saved_circuit(number, record)
+    circuit = circuit or saved_circuit(number, record)
     level = circuit.lesson
     bits = {p: record["bits"][p] for p in level.inputs.split()}
     row = saved_row(circuit, bits)
@@ -221,6 +221,11 @@ def clock_readings(number, record):
         state = "    ".join(f"{pin}={bit}" for pin, bit in bits.items() if pin.startswith("Q"))
         status = f"Clock paused    •    {state}"
         action = f"Restore the signal at {' and '.join(missing)} before pressing Tick."
+    elif number == inspection_belt.STOP:
+        states = (f"{pin} {inspection_belt.label(pin, inspection_belt.output(circuit, row, pin))}"
+                  for pin in ("L0", "L1"))
+        status = "   ·   ".join(states)
+        action = level.goal
     elif number == 45:
         count = 2 * bits["Q1"] + bits["Q0"]
         status = f"Cartons {count}/4" + ("" if bits["A"] else "   ·   Paused")
@@ -244,7 +249,7 @@ def clock_readings(number, record):
     return saved_lights(circuit, bits), status, action
 
 
-def objective_icons(level, number, bay, *, lights_on=None, paths=None, display=None):
+def objective_icons(level, number, bay, *, lights_on=None, paths=None, display=None, lamp_states=None):
     """Match the part art and pin order used in the live readout."""
     if bay:
         return [(pg.transform.scale(badge(number), (60, 60)), "")]
@@ -253,7 +258,9 @@ def objective_icons(level, number, bay, *, lights_on=None, paths=None, display=N
         icons = []
         for m in lights:
             state = (lights_on is None or m.pins[0] in lights_on,)
-            if paths is not None:
+            if lamp_states and m.pins[0] in lamp_states:
+                state = lamp_states[m.pins[0]]
+            elif paths is not None:
                 state += (0, paths)
             icons.append((pixel_part(m, state, 2), "  ".join(m.pins)))
         return icons
@@ -328,10 +335,19 @@ class LevelEntry:
                 goal = issue
         elif world != 3 and number == 16 and verb == "Resume" and record:
             lights_on, self.held = pump_resume(record)
-        elif world != 3 and verb == "Resume" and record and (clock := clock_readings(number, record)):
-            lights_on, self.held, next_step = clock
-            if not record["hints"]:
-                goal = next_step
+        elif world != 3 and verb == "Resume" and record:
+            belt = saved_circuit(number, record) if number == inspection_belt.STOP else None
+            if clock := clock_readings(number, record, circuit=belt):
+                lights_on, self.held, next_step = clock
+                if not record["hints"]:
+                    goal = next_step
+            if belt:
+                row = saved_row(belt, record["bits"])
+                lamp_states = {
+                    pin: inspection_belt.art_state(inspection_belt.output(belt, row, pin))
+                    for pin in inspection_belt.FIXTURES
+                }
+                icons = objective_icons(level, number, False, lamp_states=lamp_states)
         if number and verb in ("Replay", "Resume") and not self.held:
             best = (game.bay.best if world == 3 else game.best).get(number)
             if best:

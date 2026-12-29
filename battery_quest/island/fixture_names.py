@@ -7,10 +7,11 @@ NAMES = {
     "mooring": "Warning", "dock": "Ramp drive", "boat": "Relay boat", "repeater": "Dock lamp",
     "post": "Lamp post", "red_tower": "Flat tower", "green_tower": "Peak tower",
     "fog": "Fog light", "lock": "Tide lock",
-    "sign": "Exit sign", "speaker": "Step", "quaver": "One note", "pair": "Two notes",
+    "sign": "Exit sign", "quaver": "One note", "pair": "Two notes",
     "sos": "SOS", "storm": "Launch", "pump_driver": "Driver LED",
     "tuner": "Tuner LED", "extractor_driver": "Fan driver",
     "pack_one": "One carton", "pack_two": "Two cartons",
+    "inspection_tag": "Queue tag", "recheck_gate": "Diverter",
 }
 
 

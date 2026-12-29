@@ -2,7 +2,10 @@
 
 from unittest.mock import patch
 
-from battery_quest.island import island_signals, lesson_zoom
+from battery_quest.common.wiring import hole, normalized_wire
+from battery_quest.island import inspection_belt, island_board, island_signals, lesson_zoom
+from battery_quest.island.island_entry import clock_readings
+from battery_quest.island.island_parts import icon_state
 from tests.island.test_board_workspace import BoardWindowFixture, pg
 
 
@@ -84,3 +87,44 @@ class EchoTransfer(BoardWindowFixture):
                 settled = panel()
                 self.frame(.30)
                 self.assertEqual(panel(), settled)
+
+    def test_diverter_distinguishes_driven_pass_recheck_and_an_open_lead(self):
+        self.begin(44, wired=True)
+        g = self.g
+        diverter = next(m for m in g.level.modules if m.led and m.pins[0] == "L1")
+
+        def observed():
+            return g.bits["Q1"], g.bits["Q0"], icon_state(g, diverter)[2]
+
+        # Either inspector alone can queue a mark. Changing a report cannot
+        # advance either stored stage or reroute the diverter.
+        self.assertEqual(observed(), (0, 0, 0))
+        self.key(pg.K_2)
+        self.assertEqual(observed(), (0, 0, 0))
+        self.key(pg.K_t)
+        self.assertEqual(observed(), (0, 1, 0))
+        g.drafts.save(g)
+        _, preview, _ = clock_readings(44, g.drafts.boards[44])
+        self.assertEqual(preview, "L0 Mark   ·   L1 Pass")
+        self.key(pg.K_1)
+        self.assertEqual(observed(), (0, 1, 0))
+        self.key(pg.K_t)
+        self.assertEqual(observed(), (1, 0, 1))
+
+        feed, load = g.pins["Q1"], g.pins["L1"]
+        g.remove(normalized_wire(feed, load))
+        self.frame()
+        self.assertEqual(observed(), (1, 0, None))
+        self.assertEqual(inspection_belt.output(g.circuit, g.live, "L1"), "?")
+        self.assertTrue(icon_state(g, diverter)[3])
+
+        # Restore the same net through a different hole on the Q1 strip.
+        _, page, column, row = feed
+        alternate = hole(page, column, 0 if row < 5 else 9)
+        self.assertNotEqual(alternate, feed)
+        self.use(island_board.point(alternate))
+        self.use(island_board.point(load))
+        self.assertFalse(g.circuit.error)
+        self.assertEqual(observed(), (1, 0, 1))
+        self.key(pg.K_t)
+        self.assertEqual(observed(), (0, 0, 0))

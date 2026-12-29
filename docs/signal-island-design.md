@@ -138,6 +138,14 @@ The old Pause button asked players to hold an LED state. A dark LED could make a
 
 An agent tried the baseline, a single live receiver without added copy, and a side-by-side receiver. The single receiver confirmed a change after Tick. The agent needed the circuit diagram to infer its next channel. The chosen layout gave the player two places to compare before pressing Tick. While listening it displayed the same channel in both places. The wide board uses the memory readout space to show the same information without a new panel. This was an agent walkthrough. A student test still needs to check whether players can scan to either channel and choose when to hold it on a different physical layout.
 
+## Inspection belt
+
+Clockwork Hall Level 38 asks players to route parcels for a recheck when two inspectors disagree. A Tick records their latest reports in Q0 and sends the previous Q0 to Q1 at the same time. The protected L1 signal drives the diverter scene. A driven low selects Pass, a high selects Recheck, and an unresolved output leaves the route unknown. The model draws on the use of shift registers to carry inspection results downstream with a parcel. This exercise uses a manual Tick and a two-report comparison. [AutomationDirect, PLC Package Handling](https://www.automationdirect.com/library/article/plc-package-handling)
+
+The earlier lesson used two lights to show a step and its echo. An agent compared it with a belt showing only the signal values and original pixel symbols, then with short labels for the reports, queue and exit. The labeled version connects each symbol to its job and keeps the electrical diagram beside it. Changing a report should leave the stored mark and exit in place until Tick. Opening the diverter lead should show an unknown route even when Q1 still holds 1. Either false cue would undermine the comparison.
+
+The lesson leaves enough room to try an agreement first, see a recheck queued after a disagreement, then predict what the next Tick does when both inspectors agree. A built circuit can accept either inspector as the lone high input, even though the scored practice asks for a particular row. A student test still needs to check whether players can predict both stages without following the suggested switches.
+
 ## Packing counter
 
 Clockwork Hall Level 39 uses the same two-bit counter to pack cartons in groups of four. An enabled Tick represents a carton passing a detector. An idle Tick holds the current number. The design borrows the event-counting principle from industrial controllers and uses a two-bit rollover for this particular four-carton job. It gives the player manual control of the events and leaves out detector timing and conveyor safety logic. [Rockwell Automation on counters triggered by part detectors](https://support.rockwellautomation.com/ci/okcsFattach/get/59191_4#page=47)

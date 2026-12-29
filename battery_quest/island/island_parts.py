@@ -6,6 +6,7 @@ import pygame as pg
 
 from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.common.led_flame import draw_led_flame
+from battery_quest.island import inspection_belt
 from battery_quest.island.fixtures import FIXTURE_SPRITE, SIGNAL_ART, clock_frame, draw_fixture
 from battery_quest.island.island_art import DEEP
 from battery_quest.island.island_gauges import live_face, transmitter_face
@@ -486,6 +487,9 @@ def icon_state(g, m, *, show_unknown=True):
         pin = m.pins[0]
         state = (g.is_lit(pin),)
         frame = clock_frame(g, m) if state[0] else 0
+        if m.fixture in inspection_belt.FIXTURES.values() and getattr(g, "mode", None) == "play":
+            value = inspection_belt.output(g.circuit, g.live, pin)
+            return inspection_belt.art_state(value, frame, show_unknown=show_unknown)
         if (show_unknown and m.fixture in SIGNAL_ART and not state[0] and g.mode == "play" and pin in g.pins
                 and g.live and pin in g.level.outputs and g.live.actual[g.level.outputs.index(pin)] == "?"):
             state += (0, None, True)
