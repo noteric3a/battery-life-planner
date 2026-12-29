@@ -10,7 +10,7 @@ from battery_quest.common.console import GOLD, INK, MINT, TILE, WHITE
 from battery_quest.island import deck_guide, workshop_yard, yard_preview
 from battery_quest.island.clock_art import control
 from battery_quest.island.digit_zoom import ZOOM, DigitZoom
-from battery_quest.island.ferry_trial import TEST_RUN, RouteTrial
+from battery_quest.island.ferry_trial import TEST_RUN, RouteTrial, split_corners
 from battery_quest.island.firefly_book import FieldBook
 from battery_quest.island.gate_display import TRACE
 from battery_quest.island.island_art import DEEP, EDGE, FOAM, SEA, SUN, center
@@ -19,7 +19,7 @@ from battery_quest.island.parcel_replay import ParcelReplay
 from battery_quest.island.signal_deck import BACK, HELP, RESET
 from battery_quest.island.swap_replay import REPLAY, SwapReplay
 from battery_quest.island.tower_replay import TowerReplay
-from battery_quest.island.workshop_counter import DRAFT, TRIP, Counter
+from battery_quest.island.workshop_counter import DRAFT, TRIP, Counter, word
 from battery_quest.island.workshop_digit import LOADED_ROWS, Digit
 from battery_quest.island.workshop_firefly import Firefly
 from battery_quest.island.workshop_shift import Shift
@@ -75,6 +75,7 @@ class Workshop:
         self.focus = next((i for i, s in enumerate(STATIONS) if s.key not in self.badges), 0)
         self.boards = {}
         self.replay = None
+        self.route_split = None
         self.shown_capture = None
         self.page = None
         self.shown = False
@@ -94,6 +95,7 @@ class Workshop:
 
     def visit(self, page):
         self.replay = None
+        self.route_split = None
         self.shown_capture = None
         self.shown_dispatch = None
         self.book_ready = False
@@ -137,7 +139,9 @@ class Workshop:
         if not self.shown:
             return
         if self.replay:
-            if isinstance(self.replay, (DigitZoom, FieldBook)) and self.replay.changed:
+            if isinstance(self.replay, RouteTrial):
+                self.route_split = self.replay.split_row
+            elif isinstance(self.replay, (DigitZoom, FieldBook)) and self.replay.changed:
                 self.started = None
                 self.say()
             self.replay = None
@@ -193,6 +197,7 @@ class Workshop:
             return
         was_done = board.done
         action()
+        self.route_split = None
         self.book_ready = False
         self.started = self.game.time
         self.say()
@@ -341,10 +346,18 @@ class Workshop:
         else:
             self.board.draw(c, age, self.bind)
         mood, clues = self.board.advice()
+        ferry = isinstance(self.board, Counter)
+        if ferry and self.route_split is not None:
+            left, right = DRAFT[self.route_split]
+            split_corners(c.screen, left.union(right).inflate(10, 6))
+            mood, clues = "compare", (
+                f"Test run split at row {word(self.route_split)}. Compare its draft with the chip.",
+                "Both ferries read that row. Where did each plan send them?",
+                "Keep testing before you Load. A different route can still make a full loop.",
+            )
         title = "Badge earned!" if self.board.done and mood == "cheer" else f"Clue {self.clue + 1} of 3"
         label = "Next" if self.focus + 1 < len(STATIONS) else "Yard"
         age = self.game.time - self.since
-        ferry = isinstance(self.board, Counter)
         if mood == "trace":
             q = self.board.focus
             c.box((78, 613, 125, 103), SEA, EDGE)

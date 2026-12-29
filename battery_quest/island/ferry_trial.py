@@ -50,6 +50,12 @@ class RouteTrial:
         return next((tick for tick, (chip, draft) in enumerate(zip(*self.trips, strict=True))
                      if chip != draft), None)
 
+    @property
+    def split_row(self):
+        """Keep the shared departure row of the first visible split."""
+        if (tick := self.first_split) is not None:
+            return self.trips[0][tick - 1]
+
     def show(self, sailing):
         self.since = self.game.time
         self.sailing = sailing
@@ -182,7 +188,7 @@ def _lane(c, y, title, trip, color, age, split):
         c.box(slot, DEEP, color if here else EDGE)
         if n == split:
             pulse = age if here else None
-            _split_corners(c.screen, slot.inflate(-10, -10), pulse)
+            split_corners(c.screen, slot.inflate(-10, -10), pulse)
         if seen:
             read = n == step - 1
             center(c, word(trip[n]), (x, y + 88), 31, SUN if read else color if here else WHITE, True)
@@ -220,7 +226,7 @@ def _last_move(c, y, row, saved, color, age):
     pg.draw.polygon(c.screen, FOAM, ((193, y + 137), (200, y + 143), (193, y + 149)))
 
 
-def _split_corners(screen, rect, age):
+def split_corners(screen, rect, age=None):
     length = 13 if age is None else 13 + round(5 * max(0, 1 - age / .35))
     for x, dx in ((rect.left, 1), (rect.right - 1, -1)):
         for y, dy in ((rect.top, 1), (rect.bottom - 1, -1)):
