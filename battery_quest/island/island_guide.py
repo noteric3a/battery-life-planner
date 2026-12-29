@@ -4,6 +4,7 @@ from functools import cache, partial
 
 import pygame as pg
 
+from battery_quest.common import board_text
 from battery_quest.common.console import GOLD, INK, MINT, MUTED, TILE, WHITE
 from battery_quest.common.wiring import ROWS, hole, strip
 from battery_quest.island import aurora_levels, clock_lab, cove_levels, gate_practice, lagoon_levels, lesson_zoom, pier_practice
@@ -1572,7 +1573,7 @@ def draw_datasheet(game):
         c.text(f"SI-{display_number(game.number):02}     •     1 / 1", 871, 49, 16, PRINT)
     c.button((1031, 44, 150, 39), "Back [Esc]", game.back, picture="back")
     c.text(topic(game.number)[0], 97, 81, 28, PRINT)
-    wrap(c, level.goal, (478, 85, 704, 40), 16, PRINT, 2)
+    board_text.show(c, (478, 85, 704, 40), level.goal, PRINT, maximum=22, rows=2)
     c.box((98, 128, 1084, 2), RUBY)
     clock_control(c, part_picker.OPEN, "Choose a part", game.choose_part, "F3", FOAM, 25)
     index = level.modules.index(game.sheet_module)
